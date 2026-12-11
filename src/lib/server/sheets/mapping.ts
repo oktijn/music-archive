@@ -76,8 +76,9 @@ export function changedCells(before: Release, after: Release) {
     : [{ column: i + 1, cell: cellValue(key, after) }]);
 }
 
-export function newRow(record: Release, row: number) {
-  const formulaValue = `=IF(T${row}="","",IFERROR(IMAGE(T${row}),""))`;
+export function newRow(record: Release) {
+  // Sheets chooses the append location at commit time, so resolve the image in that row.
+  const formulaValue = '=IFERROR(IMAGE(INDEX(T:T,ROW())),"")';
   return [
     { userEnteredValue: { formulaValue } },
     ...fields.slice(0, -1).map(key => cellValue(key, record))

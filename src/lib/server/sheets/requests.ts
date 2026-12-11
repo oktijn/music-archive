@@ -40,14 +40,9 @@ export function requestsFor(snapshot: ReturnType<typeof parseTabs>, sheets: Shee
 
   for (const change of changes) {
     if (change.kind === 'add') {
-      const { sheetId, index } = destination('Library');
-      // Keep the template formatting and dropdown rules, never copy another release's values.
-      for (const pasteType of ['PASTE_FORMAT', 'PASTE_DATA_VALIDATION']) {
-        requests.push({ copyPaste: {
-          source: range(sheetId, 1, 0, width), destination: range(sheetId, index, 0, width), pasteType
-        } });
-      }
-      requests.push(update(sheetId, index, 0, newRow(change.record, index + 1)));
+      requests.push({ appendCells: {
+        sheetId: tabs.Library.sheetId, fields: 'userEnteredValue', rows: [{ values: newRow(change.record) }]
+      } });
       continue;
     }
     const { tab, index } = snapshot.locations.get(change.before.id)!;

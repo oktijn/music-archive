@@ -14,8 +14,8 @@ it('reads physical rows, dates, links, tags and missing values', () => {
     id: 'MA-000001', acquired: '2026-12-04', value: 0, editionYear: null, discogsId: '123',
     artwork: cells[19], labels: ['A', 'B'], genres: ['Jazz', 'Soul'], styles: ['Bop', 'Cool Jazz']
   });
-  expect(newRow(row, 2)[13]).toEqual({ userEnteredValue: { numberValue: 46360 } });
-  expect(newRow({ ...row, artist: '=TEST()' }, 2)[1]).toEqual({ userEnteredValue: { stringValue: '=TEST()' } });
+  expect(newRow(row)[13]).toEqual({ userEnteredValue: { numberValue: 46360 } });
+  expect(newRow({ ...row, artist: '=TEST()' })[1]).toEqual({ userEnteredValue: { stringValue: '=TEST()' } });
 });
 
 it('refuses mismatched headings, missing IDs and ID collisions', () => {

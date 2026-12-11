@@ -63,7 +63,9 @@ export function decide(records: Release[], command: Command, now = new Date()): 
   if (!before || before.deletedAt !== original.deletedAt) conflict();
   if (action === 'edit' && !before.deletedAt) {
     if (original.status !== before.status) conflict();
-    return { kind: 'replace', before, record: edit(before, original, clean(command.data)) };
+    const data = command.data.status === 'Owned' ? { ...command.data, priority: null }
+      : { ...command.data, acquired: original.acquired, rating: original.rating, value: original.value };
+    return { kind: 'replace', before, record: edit(before, original, data) };
   }
   if (!equal(before, original)) conflict();
   if (action === 'trash' && !before.deletedAt) {
