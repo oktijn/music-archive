@@ -98,16 +98,25 @@ export class MusicBrainz implements MetadataProvider {
     return parseEditions(raw, offset);
   }
 
-  async identify(data: ReleaseData) {
-    if (data.groupId) return data.groupId;
-    if (!data.artist || !data.title) return null;
-    const query = `artist:${quote(data.artist)} AND releasegroup:${quote(data.title)}`;
-    const candidates = parseAlbums(await this.get('release-group/', { query, limit: '10' }, true));
-    const exact = candidates.filter(album =>
-      normalize(album.artist) === normalize(data.artist) && normalize(album.title) === normalize(data.title)
-      && (!data.year || !album.year || data.year === album.year)
-      && (!data.type || !album.type || data.type === album.type)
-    );
-    return exact.length === 1 ? exact[0].groupId : null;
+  async genres(groupId: string) {
+    const raw = await this.get('release-group/' + groupId, { inc: 'genres' });
+    const { genres } = z.object({
+      genres: z.array(z.object({ name: z.string(), count: z.number() }))
+    }).parse(raw);
+    return genres.filter(g => g.count > 0).sort((a,b) => b.count - a.count)
+      .slice(0, 6).map(g => g.name);
+  }
+
+  async identify(records: ReleaseData[]) {
+    const query = records.map(r => `(artist:${quote(r.artist)} AND releasegroup:${quote(r.title)})`).join(' OR ');
+    const candidates = parseAlbums(await this.get('release-group/', { query, limit: '50' }, true));
+    return records.map(data => {
+      const exact = candidates.filter(album =>
+        normalize(album.artist) === normalize(data.artist) && normalize(album.title) === normalize(data.title)
+        && (!data.year || !album.year || data.year === album.year)
+        && (!data.type || !album.type || data.type === album.type)
+      );
+      return exact.length === 1 ? exact[0].groupId : null;
+    });
   }
 }

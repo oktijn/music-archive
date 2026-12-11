@@ -18,7 +18,8 @@ export interface EditionPage {
 export interface MetadataProvider {
   search(term: string): Promise<Album[]>;
   editions(groupId: string, offset: number): Promise<EditionPage>;
-  identify(data: ReleaseData): Promise<string | null>;
+  identify(records: ReleaseData[]): Promise<(string | null)[]>;
+  genres(groupId: string): Promise<string[]>;
 }
 
 export function coverUrl(groupId: string) {

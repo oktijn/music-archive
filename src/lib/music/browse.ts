@@ -27,6 +27,25 @@ export const fields: Field[] = [
 export type Criteria = Record<string, string>;
 const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
 
+// Within each priority, show each artist once before filling the remaining spaces.
+export function featured(records: Release[], limit = 6) {
+  const picks: Release[] = [];
+  for (const priority of [1, 2, 3, null]) {
+    const artists = new Set<string>();
+    const repeats: Release[] = [];
+    for (const release of records) {
+      if (release.priority !== priority) continue;
+      if (artists.has(release.artist)) repeats.push(release);
+      else picks.push(release);
+      artists.add(release.artist);
+      if (picks.length === limit) return picks;
+    }
+    picks.push(...repeats.slice(0, limit - picks.length));
+    if (picks.length === limit) break;
+  }
+  return picks;
+}
+
 export function choices(records: Release[], key: keyof Release) {
   const values = records.flatMap(row => {
     const value = row[key];

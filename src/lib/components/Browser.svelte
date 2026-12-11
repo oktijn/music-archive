@@ -83,7 +83,7 @@
         <label>{label}
           <select bind:value={filters[key]}>
             <option value="">All</option>
-            {#each choices(base, key) as value}<option {value}>{value}</option>{/each}
+            {#each key === 'priority' ? ['1', '2', '3'] : choices(base, key) as value}<option {value}>{value}</option>{/each}
             <option value="__missing">Unknown</option>
           </select>
         </label>

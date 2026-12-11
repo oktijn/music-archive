@@ -10,9 +10,35 @@ export const provider: MetadataProvider = new MusicBrainz(MUSICBRAINZ_CONTACT ||
 
 const cachedMatch = z.object({ until: z.number(), groupId: z.uuid().nullable() });
 
+type Lookup = {
+  row: ReleaseData;
+  resolve: (value: string | null) => void;
+  reject: (error: unknown) => void;
+};
+
+const waiting: Lookup[] = [];
+
+// Combine concurrent thumbnail misses so one grid does not require dozens of searches.
+function identify(row: ReleaseData) {
+  return new Promise<string | null>((resolve, reject) => {
+    waiting.push({ row, resolve, reject });
+    if (waiting.length % 5 !== 1) return;
+    setTimeout(async () => {
+      const batch = waiting.splice(0, 5);
+      try {
+        const ids = await provider.identify(batch.map(item => item.row));
+        batch.forEach((item, index) => item.resolve(ids[index]));
+      } catch (error) {
+        batch.forEach(item => item.reject(error));
+      }
+    }, 100);
+  });
+}
+
 // Cache only identifiers, never image bytes or personal metadata.
 export async function coverMatch(row: ReleaseData) {
   if (row.groupId) return row.groupId;
+  if (!row.artist || !row.title) return null;
   const key = [row.artist, row.title, row.year, row.type];
   const file = '.cache/covers/' + createHash('sha256').update(JSON.stringify(key)).digest('hex') + '.json';
   try {
@@ -21,7 +47,7 @@ export async function coverMatch(row: ReleaseData) {
   } catch {
     // Missing or outdated cache entries can be rebuilt.
   }
-  const groupId = await provider.identify(row);
+  const groupId = await identify(row);
   const until = Date.now() + (groupId ? 30 : 1) * 86_400_000;
   await mkdir('.cache/covers', { recursive: true })
     .then(() => writeFile(file, JSON.stringify({ until, groupId }))).catch(() => {});

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { summary, euro, displayDate, type Release } from '../music/release.ts';
-  import { browse } from '../music/browse.ts';
+  import { browse, featured } from '../music/browse.ts';
   import Artwork from './Artwork.svelte';
   import ReleaseGrid from './ReleaseGrid.svelte';
   import MetricArt from './MetricArt.svelte';
@@ -16,21 +16,14 @@
   ]);
   let shuffled = $state<string[]>([]);
   const picks = $derived.by(() => {
+    if (!shuffled.length) return featured(stats.owned);
     const byId = new Map(stats.owned.map(r => [r.id, r]));
     const pinned = shuffled.flatMap(id => byId.get(id) ?? []);
-    const seen = new Set(pinned.map(r => r.artist));
     const remaining = stats.owned.filter(r => !shuffled.includes(r.id));
-    const diverse: Release[] = [];
-    for (const release of remaining) {
-      if (seen.has(release.artist)) continue;
-      diverse.push(release);
-      seen.add(release.artist);
-      if (diverse.length === 6) break;
-    }
-    return [...pinned, ...diverse, ...remaining.filter(r => !diverse.includes(r))].slice(0, 6);
+    return [...pinned, ...remaining].slice(0, 6);
   });
   const recently = $derived(browse(stats.owned.filter(r => r.acquired), '', {}, 'acquired', true).slice(0, 4));
-  const wishes = $derived(browse(stats.wishlist, '', {}, 'priority', false).slice(0, 6));
+  const wishes = $derived(featured(stats.wishlist));
   const decades = $derived.by(() => {
     const count = new Map<number, number>();
     for (const { year } of stats.owned) {
@@ -61,7 +54,7 @@
         <div class="amount" class:money={i === 2}>
           {metric[1]}
           {#if i === 2 && stats.valued < stats.owned.length}
-            <span>{stats.valued === 0 ? 'Unvalued' : stats.valued + '/' + stats.owned.length + ' valued'}</span>
+            <span>{stats.valued === 0 ? 'No estimates' : stats.valued + '/' + stats.owned.length + ' valued'}</span>
           {/if}
         </div>
       </div>

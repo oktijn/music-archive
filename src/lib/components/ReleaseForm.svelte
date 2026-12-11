@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { formats, releaseTypes, statuses, tags, type ReleaseData } from '../music/release.ts';
   import Artwork from './Artwork.svelte';
   import EditionPicker from './EditionPicker.svelte';
@@ -23,6 +23,19 @@
   function number(input: HTMLInputElement) {
     return input.value === '' ? null : input.valueAsNumber;
   }
+
+  onMount(() => {
+    if (!isNew || !draft.groupId || draft.genres.length) return;
+    const controller = new AbortController();
+    const group = draft.groupId;
+    fetch('/api/metadata?genres=' + group, { signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) return;
+        const genres: string[] = await response.json();
+        if (group === draft.groupId && !text.genres) updateTags('genres', genres.join('; '));
+      }).catch(() => { /* Optional metadata. Keep the form usable offline. */ });
+    return () => controller.abort();
+  });
 </script>
 
 <form id="release" onsubmit={event => { event.preventDefault(); submit(); }}>
