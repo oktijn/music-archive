@@ -1,0 +1,29 @@
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { MUSICBRAINZ_CONTACT } from '$app/env/private';
+import { z } from 'zod';
+import type { MetadataProvider } from '../../music/metadata.ts';
+import type { ReleaseData } from '../../music/release.ts';
+import { MusicBrainz } from './musicbrainz.ts';
+
+export const provider: MetadataProvider = new MusicBrainz(MUSICBRAINZ_CONTACT || 'https://github.com/oktijn');
+
+const cachedMatch = z.object({ until: z.number(), groupId: z.uuid().nullable() });
+
+// Cache only identifiers, never image bytes or personal metadata.
+export async function coverMatch(row: ReleaseData) {
+  if (row.groupId) return row.groupId;
+  const key = [row.artist, row.title, row.year, row.type];
+  const file = '.cache/covers/' + createHash('sha256').update(JSON.stringify(key)).digest('hex') + '.json';
+  try {
+    const entry = cachedMatch.parse(JSON.parse(await readFile(file, 'utf8')));
+    if (entry.until > Date.now()) return entry.groupId;
+  } catch {
+    // Missing or outdated cache entries can be rebuilt.
+  }
+  const groupId = await provider.identify(row);
+  const until = Date.now() + (groupId ? 30 : 1) * 86_400_000;
+  await mkdir('.cache/covers', { recursive: true })
+    .then(() => writeFile(file, JSON.stringify({ until, groupId }))).catch(() => {});
+  return groupId;
+}
