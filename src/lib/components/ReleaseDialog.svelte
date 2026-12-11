@@ -1,0 +1,186 @@
+<script lang="ts">
+  import { onMount, untrack } from 'svelte';
+  import { blankRelease, type Release, type ReleaseData } from '../music/release.ts';
+  import type { Album } from '../music/metadata.ts';
+  import { matches } from '../music/matching.ts';
+  import type { Command } from '../server/validation.ts';
+  import AlbumSearch from './AlbumSearch.svelte';
+  import ReleaseDetails from './ReleaseDetails.svelte';
+  import ReleaseForm from './ReleaseForm.svelte';
+  import Icon from './Icon.svelte';
+
+  let { original, records, initialStatus, close, saved }: {
+    original: Release | null;
+    records: Release[];
+    initialStatus: ReleaseData['status'];
+    close: () => void;
+    saved: (message: string) => void;
+  } = $props();
+
+  const titles = {
+    search: 'Add release', details: 'Release details', edit: 'Edit release', create: 'Add release',
+    duplicates: 'Possible duplicates', trash: 'Move to trash?', delete: 'Delete permanently?'
+  };
+  type Step = keyof typeof titles;
+  let step = $state<Step>(untrack(() => original ? 'details' : 'search'));
+  let draft = $state<ReleaseData>(untrack(() => blankRelease(initialStatus)));
+  let duplicates = $state.raw<Release[]>([]);
+  let busy = $state(false);
+  let error = $state('');
+  let dialog: HTMLDialogElement;
+
+  onMount(() => {
+    dialog.showModal();
+    return () => dialog.close();
+  });
+
+  function change(next: Step) {
+    step = next;
+    error = '';
+    dialog.scrollTop = 0;
+  }
+
+  function edit(acquired = false) {
+    if (!original) return;
+    const { id, deletedAt, ...data } = original;
+    draft = structuredClone(data);
+    if (acquired) draft.status = 'Owned';
+    change('edit');
+  }
+
+  function choose(album?: Album) {
+    draft = blankRelease(initialStatus);
+    if (album) {
+      const { description, ...metadata } = album;
+      Object.assign(draft, metadata);
+    }
+    change('create');
+  }
+
+  function submit() {
+    if (busy) return;
+    if (original) return save({ action: 'edit', original, data: draft });
+    duplicates = matches(draft, records).map(m => m.record);
+    if (duplicates.length) change('duplicates');
+    else save({ action: 'add', data: draft });
+  }
+
+  async function save(command: Command) {
+    if (busy) return;
+    busy = true;
+    error = '';
+    try {
+      const response = await fetch('/api/library', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command)
+      });
+      if (!response.ok) {
+        const problem = await response.json();
+        if (problem.duplicates) {
+          duplicates = problem.duplicates;
+          change('duplicates');
+        } else error = problem.message || 'Save failed. Review your input and try again.';
+        return;
+      }
+      const messages = {
+        add: 'Release saved.', edit: 'Release updated.', restore: 'Release restored.',
+        trash: 'Moved to trash. Recover it within 30 days.', delete: 'Release permanently deleted.'
+      };
+      saved(messages[command.action]);
+    } catch {
+      error = 'Could not verify the write. Your input is still here. Check the archive before retrying.';
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<dialog bind:this={dialog} aria-labelledby="modal-heading" oncancel={e => { e.preventDefault(); if (!busy) close(); }}>
+  <div class="top">
+    <h2 id="modal-heading">{titles[step]}</h2>
+    <button class="btn square" aria-label="Close dialog" disabled={busy} onclick={close}><Icon name="close" /></button>
+  </div>
+  <div class="body" inert={busy}>
+    {#if step === 'search'}
+      <AlbumSearch {choose} />
+    {:else if step === 'details' && original}
+      <ReleaseDetails release={original} />
+    {:else if step === 'edit' || step === 'create'}
+      <ReleaseForm bind:draft isNew={!original} {submit} />
+    {:else if step === 'duplicates'}
+      <p>These releases may match <strong>{draft.title}</strong>. You can keep a separate copy for a different format or edition.</p>
+      {#each matches(draft, duplicates) as { record, reason }}
+        <div class="match">
+          <div>
+            <strong>{record.artist} — {record.title}</strong>
+            <p>{[record.status, record.format, record.editionYear ?? record.year, reason].filter(Boolean).join(' · ')}</p>
+          </div>
+          {#if draft.status === 'Owned' && record.status === 'Wishlist'}
+            <button class="btn primary" onclick={() => save({ action: 'add', data: draft, convert: record })}>
+              Acquire wishlist entry
+            </button>
+          {/if}
+        </div>
+      {/each}
+    {:else if original}
+      <strong>{original.artist} — {original.title}</strong>
+      <p>{step === 'delete' ? 'This removes the release immediately and cannot be undone.'
+        : 'You can restore this release from Trash for 30 days.'}</p>
+    {/if}
+  </div>
+  {#if error}<p class="notice" role="alert">{error}</p>{/if}
+  {#if step !== 'search'}
+    <div class="actions" inert={busy}>
+      {#if busy}
+        <span role="status">Saving…</span>
+      {:else if step === 'details' && original}
+        {#if original.deletedAt}
+          <button class="link destructive" onclick={() => change('delete')}>Delete permanently</button>
+          <button class="btn primary push" onclick={() => original && save({ action: 'restore', original })}>Restore</button>
+        {:else}
+          <button class="link destructive" onclick={() => change('trash')}><Icon name="trash" /> Move to trash</button>
+          <button class="btn push" onclick={() => edit()}>Edit</button>
+          {#if original.status === 'Wishlist'}
+            <button class="btn primary" onclick={() => edit(true)}>Mark as owned</button>
+          {/if}
+        {/if}
+      {:else if step === 'edit' || step === 'create'}
+        <button class="link" onclick={() => change(original ? 'details' : 'search')}>{original ? 'Cancel' : 'Back to search'}</button>
+        <button class="btn primary push" form="release" type="submit">{original ? 'Save changes' : 'Save release'}</button>
+      {:else if step === 'duplicates'}
+        <button class="link" onclick={() => change('create')}>Back to details</button>
+        <button class="btn push" onclick={() => save({ action: 'add', data: draft, confirmed: duplicates.map(r => r.id) })}>
+          Add separate copy
+        </button>
+      {:else if original}
+        <button class="link" onclick={() => change('details')}>Cancel</button>
+        {#if step === 'delete'}
+          <button class="btn danger push" onclick={() => original && save({ action: 'delete', original, confirmed: true })}>Delete permanently</button>
+        {:else}
+          <button class="btn danger push" onclick={() => original && save({ action: 'trash', original })}>Move to trash</button>
+        {/if}
+      {/if}
+    </div>
+  {/if}
+</dialog>
+
+<style>
+  dialog { --pad: var(--s6); width: min(94vw, 710px); max-width: 100vw; max-height: 92dvh;
+    padding: 0; color: var(--ink); background: var(--surface); border: 1px solid var(--ink); }
+  dialog::backdrop { background: rgb(25 24 22 / 48%); }
+  .top, .actions, .match { display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap; }
+  .top, .actions { position: sticky; z-index: 1; background: var(--paper); padding: 14px var(--pad); }
+  .top { top: 0; border-bottom: var(--rule); }
+  .top button { background: none; border: 0; }
+  .body { padding: var(--pad); overflow-wrap: anywhere; }
+  .actions { bottom: 0; border-top: var(--rule); }
+  .destructive { color: var(--danger); }
+  .match { border-top: var(--rule); padding: 16px 0; margin-top: 16px; }
+  .match p { color: var(--muted); font-size: 13px; margin-top: 5px; }
+  .notice { margin-inline: var(--pad); }
+  @media(max-width: 580px) {
+    dialog { --pad: 14px; max-height: 96dvh; }
+    .actions { gap: 9px; }
+    .actions .btn { padding-inline: 9px; font-size: 13px; }
+  }
+</style>

@@ -6,6 +6,7 @@
   import Icon from '#lib/components/Icon.svelte';
   import Home from '#lib/components/Home.svelte';
   import Browser from '#lib/components/Browser.svelte';
+  import ReleaseDialog from '#lib/components/ReleaseDialog.svelte';
   import '../../style.css';
 
   let { data }: PageProps = $props();
@@ -17,6 +18,7 @@
   let error = $state('');
   let selected = $state.raw<Release | null>(null);
   let showing = $state(false);
+  let message = $state('');
   let search: HTMLInputElement;
   let generation = 0;
 
@@ -42,8 +44,15 @@
   }
 
   function open(record: Release | null) {
+    message = '';
     selected = record;
     showing = true;
+  }
+
+  function saved(result: string) {
+    showing = false;
+    message = result;
+    refresh();
   }
 
   function shortcut(event: KeyboardEvent) {
@@ -86,6 +95,9 @@
 </header>
 
 <main class="wrap">
+  {#if message}
+    <div role="status" class="notice">{message} <button class="link" onclick={() => message = ''}>Dismiss</button></div>
+  {/if}
   {#if error}
     <div role="alert" class="notice">{error} {records ? 'Showing the last successful read.' : ''}
       <button class="link" disabled={busy} onclick={refresh}>Retry</button>
@@ -101,6 +113,11 @@
     {/key}
   {/if}
 </main>
+
+{#if showing && records}
+  <ReleaseDialog original={selected} {records} initialStatus={data.section === 'wishlist' ? 'Wishlist' : 'Owned'}
+    close={() => showing = false} {saved} />
+{/if}
 
 <footer class="wrap">
   <span>Music Archive <span class="version">v0.1</span></span>
