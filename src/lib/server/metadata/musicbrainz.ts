@@ -10,7 +10,7 @@ const groups = z.object({
     'primary-type': z.string().nullish(), 'secondary-types': z.array(z.string()).optional(),
     'first-release-date': z.string().optional(),
     'artist-credit': z.array(z.object({ name: z.string(), joinphrase: z.string().optional() })),
-    genres: z.array(z.object({ name: z.string() })).optional()
+    genres: z.array(z.object({ name: z.string(), count: z.number().optional() })).optional()
   }))
 });
 
@@ -42,7 +42,8 @@ export function parseAlbums(raw: unknown): Album[] {
       groupId: item.id, title: item.title, artwork: coverUrl(item.id),
       artist: item['artist-credit'].map(a => a.name + (a.joinphrase ?? '')).join(''),
       year: year(item['first-release-date']), type: releaseTypes.find(t => t === type) ?? null,
-      description: item.disambiguation ?? '', genres: item.genres?.map(g => g.name) ?? []
+      description: item.disambiguation ?? '', genres: item.genres?.filter(g => (g.count ?? 1) > 0)
+        .sort((a,b) => (b.count ?? 0) - (a.count ?? 0)).map(g => g.name) ?? []
     };
   });
 }

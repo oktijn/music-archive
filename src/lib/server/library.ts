@@ -1,4 +1,5 @@
 import { acquire, matches } from '../music/matching.ts';
+import { manualFields, missing } from '../music/completion.ts';
 import { daysLeft, type Release, type ReleaseData } from '../music/release.ts';
 import type { Command } from './validation.ts';
 
@@ -61,6 +62,15 @@ export function decide(records: Release[], command: Command, now = new Date()): 
   const { original, action } = command;
   const before = records.find(r => r.id === original.id);
   if (!before || before.deletedAt !== original.deletedAt) conflict();
+  if (action === 'complete') {
+    if (before.deletedAt || !equal(original, before)) conflict();
+    const record = { ...before, ...command.patch };
+    const changed = manualFields.filter(key => key in command.patch);
+    if (!changed.length || changed.some(key => !missing(before, key) || missing(record, key))) {
+      throw new LibraryError('Only empty fields can be completed.', 400);
+    }
+    return { kind:'replace', before, record };
+  }
   if (action === 'edit' && !before.deletedAt) {
     if (original.status !== before.status) conflict();
     const data = command.data.status === 'Owned' ? command.data

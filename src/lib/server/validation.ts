@@ -32,6 +32,10 @@ const input = dataSchema.refine(data => data.artist && data.title && data.format
 
 export const commandSchema = z.discriminatedUnion('action', [
   z.strictObject({
+    action: z.literal('complete'), original: recordSchema,
+    patch: dataSchema.pick({ year:true, type:true, genres:true, styles:true, labels:true }).partial()
+  }),
+  z.strictObject({
     action: z.literal('add'), data: input,
     confirmed: z.array(identifier).optional(), convert: recordSchema.optional()
   }),

@@ -6,6 +6,22 @@ import { recordSchema } from '../validation.ts';
 
 export interface Candidate { original: Release; patch: Proposal }
 
+// Keep provider terms verbatim. Specific tags go in Style only when recognized.
+const styles = new Set([
+  'alternative pop','alternative rock','ambient techno','art pop','art rock','baroque pop',
+  'britpop','chamber pop','dance-pop','death metal','dream pop','drum and bass','electropop',
+  'experimental rock','folk rock','funk rock','garage rock','geek rock','glam rock','hard rock',
+  'indie folk','indie pop','indie rock','jazz fusion','neo soul','new wave','nu metal','pop punk',
+  'pop rock','post-punk','post-rock','power pop','progressive rock','psychedelic rock',
+  'shoegaze','synth-pop','synthpop','trip hop','alternative hip hop','stoner rock','industrial rock'
+]);
+
+export function classify(tags: string[]) {
+  const unique = [...new Set(tags.filter(Boolean))];
+  return { genres: unique.filter(tag => !styles.has(tag.toLowerCase())).slice(0,6),
+    styles: unique.filter(tag => styles.has(tag.toLowerCase())).slice(0,6) };
+}
+
 export function matchesGroup(row: Release, group: Album) {
   return Boolean(normalize(row.artist) && normalize(row.title) &&
     normalize(row.artist) === normalize(group.artist) && normalize(row.title) === normalize(group.title) &&

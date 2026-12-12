@@ -88,8 +88,19 @@ async function refresh(user: string): Promise<Listening> {
 }
 
 // A streaming album is useful for tags but cannot establish a physical pressing.
+const cataloguePlays = new Map<string, { until: number; data: Promise<ReturnType<typeof recent>> }>();
+async function forMatching(user: string) {
+  const cached = await saved(user);
+  if (cached?.recent && cached.checkedAt > Date.now() - 3_600_000) return cached.recent;
+  const existing = cataloguePlays.get(user);
+  if (existing && existing.until > Date.now()) return existing.data;
+  const data = get('users/' + encodeURIComponent(user) + '/streams/recent').then(recent);
+  cataloguePlays.set(user, { data, until:Date.now()+3_600_000 });
+  return data;
+}
+
 export async function albumGenres(user: string, row: Release) {
-  const plays = (await saved(user))?.recent ?? [];
+  const plays = await forMatching(user);
   const ids = new Set(plays.filter(p => p.albumId && p.album && normalize(p.album) === normalize(row.title)
     && normalize(p.artist) === normalize(row.artist)).map(p => p.albumId));
   if (ids.size !== 1) return [];

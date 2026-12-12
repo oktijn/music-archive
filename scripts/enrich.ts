@@ -40,7 +40,7 @@ async function run() {
     const pending = fields.filter(f => missing(row, f) && !(f === 'artwork' && local));
     if (!pending.length) continue;
     const key = digest(row.id);
-    const fingerprint = digest(JSON.stringify([row,local,Boolean(process.env.DISCOGS_TOKEN)]));
+    const fingerprint = digest(JSON.stringify([row,local,Boolean(process.env.DISCOGS_DATA_DIR)]));
     const previous = history[key];
     const same = previous?.fingerprint === fingerprint;
     if (same && previous.retry > Date.now()) { skipped++; continue; }
