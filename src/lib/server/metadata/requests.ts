@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { reserveSlot } from '../coordination.ts';
 
 // One shared clock across interactive search, edition browsing and background cover requests.
 let next = 0;
@@ -12,23 +13,25 @@ async function reserve(background: boolean) {
     while (Date.now() < next || (background && interactive > 0)) {
       await sleep(Math.max(100, next - Date.now()));
     }
+    await reserveSlot('musicbrainz', 1100);
     next = Date.now() + 1100;
   } finally {
     if (!background) interactive--;
   }
 }
 
-async function request(url: string, contact: string, background: boolean, retry = true): Promise<unknown> {
+async function request(url: string, contact: string, background: boolean, retries = 1): Promise<unknown> {
   await reserve(background);
   const response = await fetch(url, {
-    headers: { 'User-Agent': `MusicArchive/0.2 (${contact})`, Accept: 'application/json' },
+    headers: { 'User-Agent': `MusicArchive/0.3 (${contact})`, Accept: 'application/json' },
     signal: AbortSignal.timeout(12_000)
   });
   if (response.ok) return response.json();
   if ([429, 503].includes(response.status)) {
-    const seconds = Number(response.headers.get('Retry-After')) || 10;
-    next = Math.max(next, Date.now() + seconds * 1000);
-    if (retry && seconds <= 15) return request(url, contact, background, false);
+    const header = response.headers.get('Retry-After') || '';
+    const delay = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now() || 10_000;
+    await reserveSlot('musicbrainz', Math.max(delay, 1100), true);
+    if (retries && delay <= 2000) return request(url, contact, background, retries - 1);
   }
   throw new Error('MusicBrainz unavailable');
 }

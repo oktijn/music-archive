@@ -36,11 +36,17 @@ function identify(row: ReleaseData) {
   });
 }
 
+const loading = new Map<string, ReturnType<MetadataProvider['tracks']>>();
 export async function tracklist(row: ReleaseData) {
   const group = row.releaseId ? null : await coverMatch(row);
   if (!row.releaseId && !group) return null;
   const file = '.cache/tracks/' + digest(JSON.stringify([row.releaseId, group])) + '.json';
-  return cachedJson(file, () => provider.tracks(group, row.releaseId));
+  const pending = loading.get(file);
+  if (pending) return pending;
+  const task = cachedJson(file, () => provider.tracks(group, row.releaseId))
+    .finally(() => loading.delete(file));
+  loading.set(file, task);
+  return task;
 }
 
 export async function coverMatch(row: ReleaseData) {

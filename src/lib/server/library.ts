@@ -3,8 +3,12 @@ import { daysLeft, type Release, type ReleaseData } from '../music/release.ts';
 import type { Command } from './validation.ts';
 
 export class LibraryError extends Error {
-  constructor(message: string, readonly status = 409, readonly duplicates?: Release[]) {
+  readonly status: number;
+  readonly duplicates?: Release[];
+  constructor(message: string, status = 409, duplicates?: Release[]) {
     super(message);
+    this.status = status;
+    this.duplicates = duplicates;
   }
 }
 
@@ -83,7 +87,8 @@ export class Library {
   private cache?: { rows: Release[]; until: number };
   private reading?: Promise<Release[]>;
 
-  constructor(private repository: MusicRepository) {}
+  private repository: MusicRepository;
+  constructor(repository: MusicRepository) { this.repository = repository; }
 
   checkedAt = 0;
 

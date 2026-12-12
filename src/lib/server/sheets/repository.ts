@@ -1,4 +1,5 @@
 import { JWT } from 'google-auth-library';
+import { exclusive } from '../coordination.ts';
 import { z } from 'zod';
 import { LibraryError, type MusicRepository } from '../library.ts';
 import { parseTabs } from './mapping.ts';
@@ -67,14 +68,14 @@ export class SheetsRepository implements MusicRepository {
   }
 
   change(decide: Parameters<MusicRepository['change']>[0]) {
-    const operation = this.queue.then(async () => {
+    const operation = this.queue.then(() => exclusive('sheet-write', async () => {
       const snapshot = await this.snapshot(true);
       const requests = requestsFor(snapshot, snapshot.tabs, decide(snapshot.records));
       if (requests.length) {
         await this.request(':batchUpdate', requests);
         this.tabs = undefined;
       }
-    });
+    }));
     this.queue = operation.catch(() => {});
     return operation;
   }

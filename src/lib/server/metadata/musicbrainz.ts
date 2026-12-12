@@ -99,6 +99,18 @@ export class MusicBrainz implements MetadataProvider {
     return parseEditions(raw, offset);
   }
 
+  async group(id: string) {
+    const raw = await this.get('release-group/' + id, { inc: 'artists+genres' }, true);
+    return parseAlbums({ 'release-groups': [raw] })[0];
+  }
+
+  async labels(id: string, group: string) {
+    const raw = await this.get('release/' + id, { inc: 'labels+release-groups' }, true);
+    const entry = z.object({ id: z.uuid(), 'release-group': z.object({ id: z.uuid() }) }).parse(raw);
+    if (entry.id !== id || entry['release-group'].id !== group) return [];
+    return parseEditions({ 'release-count': 1, releases: [raw] }, 0).editions[0]?.labels ?? [];
+  }
+
   async genres(groupId: string) {
     const raw = await this.get('release-group/' + groupId, { inc: 'genres' });
     const { genres } = z.object({
