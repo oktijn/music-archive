@@ -1,15 +1,17 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { formats, releaseTypes, statuses, tags, type ReleaseData } from '../music/release.ts';
+  import { formats, releaseTypes, statuses, tags, type Release, type ReleaseData } from '../music/release.ts';
   import Artwork from './Artwork.svelte';
   import EditionPicker from './EditionPicker.svelte';
 
-  let { draft = $bindable(), isNew, submit }: {
+  let { draft = $bindable(), original, submit }: {
     draft: ReleaseData;
-    isNew: boolean;
+    original: Release | null;
     submit: () => void;
   } = $props();
 
+  const isNew = $derived(!original);
+  const preview = $derived(original && original.artwork === draft.artwork ? original : draft);
   const tagKeys = ['labels', 'genres', 'styles'] as const;
   const text = $state(untrack(() => ({
     labels: draft.labels.join('; '), genres: draft.genres.join('; '), styles: draft.styles.join('; ')
@@ -40,7 +42,7 @@
 
 <form id="release" onsubmit={event => { event.preventDefault(); submit(); }}>
   <div class="identity">
-    <Artwork release={draft} size={250} />
+    <Artwork release={preview} size={250} />
     <div>
       <label>Artist<input required maxlength="500" bind:value={draft.artist} /></label>
       <label>Title<input required maxlength="1000" bind:value={draft.title} /></label>

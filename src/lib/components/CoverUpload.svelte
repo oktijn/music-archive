@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { getArtwork } from './artwork.svelte.ts';
   let { id, busy = $bindable(), done }: { id: string; busy: boolean; done: () => void } = $props();
 
   const cache = getArtwork();
+  const target = untrack(() => cache.url(id));
   let file = $state<File>();
   let error = $state('');
   let preview = $state('');
@@ -30,7 +32,7 @@
     busy = true;
     error = '';
     try {
-      const res = await fetch(cache.url(id), { method: 'POST', body: file });
+      const res = await fetch(target, { method: 'POST', body: file });
       const result = await res.json();
       if (!res.ok) {
         error = result.message;

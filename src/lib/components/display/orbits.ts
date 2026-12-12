@@ -8,7 +8,7 @@ const tau = 2 * Math.PI;
 export function layout(groups: Cluster[], width: number, height: number) {
   const count = groups.length;
   const portrait = height > width;
-  const columns = portrait ? (count > 5 ? 2 : Math.min(count, 2)) : Math.ceil(count / 2);
+  const columns = portrait ? Math.min(count, 2) : Math.ceil(count / 2);
   const lines = Math.ceil(count / (columns || 1));
   const peak = Math.max(1, ...groups.map(g => g.members.length));
   return groups.map((group, i) => {
@@ -115,8 +115,7 @@ function label(ctx: Pen, { x, y, radius, label, members, color }: Orbit) {
   ctx.shadowBlur = 0;
 }
 
-export function paint(ctx: Pen, groups: Orbit[], unknown: Release[], t: number) {
-  const { width, height } = ctx.canvas.getBoundingClientRect();
+export function paint(ctx: Pen, groups: Orbit[], unknown: Release[], t: number, width: number, height: number) {
   ctx.clearRect(0, 0, width, height);
   const dense = unknown.length + groups.reduce((sum,g) => sum + g.members.length, 0) > 400;
   for (let i = 0; i < unknown.length; i++) {

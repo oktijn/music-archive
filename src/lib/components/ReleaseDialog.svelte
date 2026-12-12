@@ -110,7 +110,7 @@
     {:else if step === 'cover' && original && editing}
       <CoverUpload id={original.id} bind:busy done={() => change('details')} />
     {:else if step === 'edit' || step === 'create'}
-      <ReleaseForm bind:draft isNew={!original} {submit} />
+      <ReleaseForm bind:draft {original} {submit} />
     {:else if step === 'duplicates'}
       <p>These releases may match <strong>{draft.title}</strong>. You can keep a separate copy for a different format or edition.</p>
       {#each matches(draft, duplicates) as { record, reason }}

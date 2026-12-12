@@ -32,6 +32,8 @@ export class ArtworkCache {
   images = new SvelteMap<string, HTMLImageElement>();
   private pending = new Map<string, Promise<void>>();
   private failed = new Map<string, number>();
+  private background = new Map<string, Release>();
+  private sampling = 0;
 
   url(id: string) {
     return '/api/artwork?' + new URLSearchParams({ id, v: this.versions[id] ?? '' });
@@ -47,7 +49,25 @@ export class ArtworkCache {
         return;
       }
     } catch { /* Storage may be disabled. */ }
-    this.load(row);
+    this.background.set(key, row);
+    this.nextPalette();
+  }
+
+  // Leave browser connections free for details and database operations.
+  private nextPalette() {
+    if (this.sampling >= 4) return;
+    for (const [key, row] of this.background) {
+      this.background.delete(key);
+      if (key !== this.url(row.id)) continue;
+      const task = this.load(row);
+      if (!task) continue;
+      this.sampling++;
+      task.finally(() => {
+        this.sampling--;
+        this.nextPalette();
+      });
+      return;
+    }
   }
 
   load(row: Pick<Release, 'id' | 'artwork'>, large = false) {
@@ -61,6 +81,10 @@ export class ArtworkCache {
     const src = custom ? imageUrl(row.artwork!, large ? 1200 : 250) : key;
     const task = decode(src).catch(() => custom ? decode(key) : null).then(image => {
       if (!image) throw new Error('Unavailable');
+      if (large) {
+        const details = [...this.images.keys()].filter(k => k.endsWith('&large'));
+        if (details.length >= 10) this.images.delete(details[0]);
+      }
       if (this.images.size >= 160) this.images.delete(this.images.keys().next().value!);
       this.images.set(key, image);
       if (!large && !this.colors.has(base)) {

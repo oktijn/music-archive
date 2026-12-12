@@ -78,11 +78,10 @@
   .search { flex: 1; min-width: 185px; }
   .counter { color: var(--amber); font: 14px var(--mono); }
   @media(max-width: 940px) {
-    .controls > select { width: 24%; }
     .controls { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
     .search { grid-column: 1/-1; }
     .controls > select { width: 100%; }
-    .group { flex-wrap: nowrap; }
+    .group { flex-wrap: wrap; }
     .group .btn { padding-inline: 8px; }
     .group select { max-width: 115px; }
   }

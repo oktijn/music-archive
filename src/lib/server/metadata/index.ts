@@ -1,11 +1,10 @@
-import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { MUSICBRAINZ_CONTACT } from '$app/env/private';
 import { z } from 'zod';
 import type { MetadataProvider } from '../../music/metadata.ts';
 import type { ReleaseData } from '../../music/release.ts';
 import { MusicBrainz } from './musicbrainz.ts';
-import { cachedJson, digest } from '../cache.ts';
+import { cachedJson, digest, writeAtomic } from '../cache.ts';
 
 export const provider: MetadataProvider = new MusicBrainz(MUSICBRAINZ_CONTACT || 'https://github.com/oktijn');
 
@@ -18,8 +17,9 @@ type Lookup = {
 };
 
 const waiting: Lookup[] = [];
+const resolving = new Map<string, Promise<string | null>>();
 
-// Combine concurrent thumbnail misses so one grid does not require dozens of searches.
+// Combine concurrent thumbnail misses so one shelf does not require dozens of searches.
 function identify(row: ReleaseData) {
   return new Promise<string | null>((resolve, reject) => {
     waiting.push({ row, resolve, reject });
@@ -47,16 +47,20 @@ export async function coverMatch(row: ReleaseData) {
   if (row.groupId) return row.groupId;
   if (!row.artist || !row.title) return null;
   const key = [row.artist, row.title, row.year, row.type];
-  const file = '.cache/covers/' + createHash('sha256').update(JSON.stringify(key)).digest('hex') + '.json';
+  const file = '.cache/covers/' + digest(JSON.stringify(key)) + '.json';
   try {
     const entry = cachedMatch.parse(JSON.parse(await readFile(file, 'utf8')));
     if (entry.until > Date.now()) return entry.groupId;
   } catch {
     // Missing or outdated cache entries can be rebuilt.
   }
-  const groupId = await identify(row);
-  const until = Date.now() + (groupId ? 30 : 1) * 86_400_000;
-  await mkdir('.cache/covers', { recursive: true })
-    .then(() => writeFile(file, JSON.stringify({ until, groupId }))).catch(() => {});
-  return groupId;
+  const existing = resolving.get(file);
+  if (existing) return existing;
+  const task = identify(row).then(async groupId => {
+    const until = Date.now() + (groupId ? 30 : 1) * 86_400_000;
+    await writeAtomic(file, JSON.stringify({ until, groupId })).catch(() => {});
+    return groupId;
+  }).finally(() => resolving.delete(file));
+  resolving.set(file, task);
+  return task;
 }

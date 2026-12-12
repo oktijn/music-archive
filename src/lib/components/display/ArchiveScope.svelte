@@ -8,6 +8,7 @@
   let by = $state<Grouping>('decade');
   let canvas: HTMLCanvasElement;
   let width = $state(0), height = $state(0);
+  let elapsed = 0;
   let paused = $state(false);
   const model = $derived(groupArchive(records, by));
 
@@ -24,11 +25,12 @@
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const stop = paused;
     let visible = true;
-    let frame = 0, last = 0, time = 0;
+    let frame = 0, last = 0;
+    const render = () => paint(ctx, groups, missing, elapsed, width, height);
     function draw(now: number) {
       if (now - last >= 32) {
-        time += Math.min(60, now - last) / 1000;
-        paint(ctx!, groups, missing, time);
+        elapsed += Math.min(60, now - last) / 1000;
+        render();
         last = now;
       }
       frame = requestAnimationFrame(draw);
@@ -37,7 +39,7 @@
       cancelAnimationFrame(frame);
       if (!reduced.matches && !stop && visible && !document.hidden) frame = requestAnimationFrame(draw);
     }
-    paint(ctx, groups, missing, time);
+    render();
     const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; sync(); });
     observer.observe(canvas);
     reduced.addEventListener('change', sync);

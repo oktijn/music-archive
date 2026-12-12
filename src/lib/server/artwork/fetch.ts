@@ -8,8 +8,8 @@ export function trustedSource(url: URL, redirect = false) {
 }
 
 // Only fetch provider-owned hosts. Recheck every redirect before following it.
-export async function download(source: string, large: boolean) {
-  let url = new URL(imageUrl(source, large ? 1200 : 250));
+export async function download(source: string, size: 250 | 500 | 1200): Promise<Buffer> {
+  let url = new URL(imageUrl(source, size));
   const signal = AbortSignal.timeout(12_000);
   for (let hop = 0; hop < 6; hop++) {
     if (!trustedSource(url, hop > 0)) throw new Error('Unsupported image host');
@@ -20,7 +20,13 @@ export async function download(source: string, large: boolean) {
       url = new URL(location, url);
       continue;
     }
-    if (!response.ok) throw new Error('Missing artwork');
+    if (!response.ok) {
+      await response.body?.cancel();
+      if (response.status === 404 && size !== 500 && source.startsWith('https://coverartarchive.org/')) {
+        return download(source, 500);
+      }
+      throw new Error('Missing artwork');
+    }
     return boundedBytes(response.body, 16 * 1024 * 1024);
   }
   throw new Error('Too many redirects');

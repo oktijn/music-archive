@@ -10,15 +10,23 @@ import { download, trustedSource } from './fetch.ts';
 export const artwork = new ArtworkStorage(ARTWORK_DIR || '.local/artwork');
 const pending = new Map<string, Promise<Buffer | null>>();
 
-async function resolve(row: Release, local: boolean, large: boolean) {
+function imageFile(id: string, version: string, large: boolean) {
+  return '.cache/images/' + digest([id, version, large].join('/')) + '.webp';
+}
+
+async function resolve(row: Release, version: string, large: boolean) {
   const size = large ? 1200 : 250;
-  if (local) return encode(await artwork.read(row.id), size);
+  if (!large) {
+    const full = await readFile(imageFile(row.id, version, true)).catch(() => null);
+    if (full) return encode(full, size);
+  }
+  if (version.startsWith('local-')) return encode(await artwork.read(row.id), size);
   const candidates = new Set<string>();
   if (row.artwork && trustedSource(new URL(row.artwork))) candidates.add(row.artwork);
   if (row.releaseId) candidates.add('https://coverartarchive.org/release/' + row.releaseId + '/front');
   async function attempt(source: string) {
     try {
-      return await encode(await download(source, large), size);
+      return await encode(await download(source, size), size);
     } catch {
       return null;
     }
@@ -33,12 +41,12 @@ async function resolve(row: Release, local: boolean, large: boolean) {
 }
 
 export async function cover(row: Release, version: string, large: boolean) {
-  const file = '.cache/images/' + digest([row.id, version, large].join('/')) + '.webp';
+  const file = imageFile(row.id, version, large);
   const hit = await readFile(file).catch(() => null);
   if (hit) return hit;
   const running = pending.get(file);
   if (running) return running;
-  const task = resolve(row, version.startsWith('local-'), large).then(async bytes => {
+  const task = resolve(row, version, large).then(async bytes => {
     if (bytes) await writeAtomic(file, bytes).catch(() => {});
     return bytes;
   }).finally(() => pending.delete(file));

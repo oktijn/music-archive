@@ -13,10 +13,14 @@
   const shelves = $derived(width ? shelfRows(records, width, vinyl) : []);
   let current = $state<{ id: string; x: number; left: boolean } | null>(null);
 
-  function show(record: Release, button: HTMLElement) {
+  function show(record: Release, button: HTMLElement, filled: number) {
     const pos = button.offsetLeft;
-    const left = pos > width / 2;
-    current = { id: record.id, left, x: left ? pos - 10 : pos + button.offsetWidth + 10 };
+    const end = pos + button.offsetWidth;
+    const cover = Math.min(width * .45, vinyl ? 336 : 212);
+    const space = width - filled >= cover + 16;
+    const left = !space && pos > (width - button.offsetWidth) / 2;
+    const rightEdge = space ? filled : end;
+    current = { id: record.id, left, x: left ? pos - 7 : rightEdge + 7 };
   }
 
   function clear() { current = null; }
@@ -30,13 +34,14 @@
   <div class="cabinet">
     <div bind:clientWidth={width}></div>
     {#each shelves.slice(0,limit) as row}
+      {@const filled = row.reduce((sum, spine) => sum + spine.width, 0)}
       {@const active = row.find(s => s.record.id === current?.id)?.record}
       <div class="compartment" role="group" aria-label={format}
         onpointerleave={e => { if (e.pointerType === 'mouse') clear(); }}
         onfocusout={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) clear(); }}>
         {#each row as { record, width: thickness } (record.id)}
           <Spine release={record} width={thickness} tall={vinyl} active={active?.id === record.id}
-            preview={node => show(record, node)} open={() => { clear(); open(record); }} />
+            preview={node => show(record, node, filled)} open={() => { clear(); open(record); }} />
         {/each}
         {#if active && current}
           <div class="preview" class:left={current.left} style:left={current.x + 'px'}>
