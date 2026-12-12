@@ -6,7 +6,7 @@ import { commandSchema } from '../src/lib/server/validation.ts';
 
 const record: Release = {
   ...blankRelease('Wishlist'), id: 'A', deletedAt: null, artist: 'Björk', title: 'Post',
-  format: 'CD', priority: 2, labels: ['One Little Indian']
+  format: 'CD', labels: ['One Little Indian']
 };
 const owned = { ...blankRelease('Owned'), artist: 'Bjork', title: 'POST!', format: 'CD' as const };
 
@@ -27,16 +27,16 @@ describe('release identity', () => {
   it('converts only the selected wish and retains metadata', () => {
     const result = decide([record], { action: 'add', data: owned, convert: record });
     expect(result).toMatchObject({ kind: 'replace', record: {
-      id: record.id, status: 'Owned', labels: record.labels, priority: null
+      id: record.id, status: 'Owned', labels: record.labels
     } });
-    expect(() => decide([{ ...record, priority: 1 }], { action: 'add', data: owned, convert: record })).toThrow();
+    expect(() => decide([{ ...record, editionYear: 2001 }], { action: 'add', data: owned, convert: record })).toThrow();
   });
 
   it('merges independent edits and rejects competing changes', () => {
     const { id, deletedAt, ...data } = record;
-    const cmd = { action: 'edit' as const, original: record, data: { ...data, priority: 1 } };
-    expect(decide([{ ...record, year: 1995 }], cmd)).toMatchObject({ record: { priority: 1, year: 1995 } });
-    expect(() => decide([{ ...record, priority: 3 }], cmd)).toThrow(/changed/);
+    const cmd = { action: 'edit' as const, original: record, data: { ...data, editionYear: 2001 } };
+    expect(decide([{ ...record, year: 1995 }], cmd)).toMatchObject({ record: { editionYear: 2001, year: 1995 } });
+    expect(() => decide([{ ...record, editionYear: 1998 }], cmd)).toThrow(/changed/);
   });
 });
 
@@ -71,8 +71,8 @@ describe('retention and totals', () => {
     expect(summary([album, { ...album, value: 0 }, trashed])).toMatchObject({ total: 0, valued: 1, artists: 1, wishlist: [] });
   });
 
-  it('enforces half stars, real dates, safe URLs and confirmation on permanent deletion', () => {
-    for (const invalid of [{ rating: 1.1 }, { acquired: '2026-02-29' }, { artwork: 'javascript:1' }, { value: -1 }]) {
+  it('enforces real dates, safe URLs and confirmation on permanent deletion', () => {
+    for (const invalid of [{ acquired: '2026-02-29' }, { artwork: 'javascript:1' }, { value: -1 }]) {
       expect(commandSchema.safeParse({ action: 'add', data: { ...owned, ...invalid } }).success).toBe(false);
     }
     expect(commandSchema.safeParse({ action: 'delete', original: trashed }).success).toBe(false);

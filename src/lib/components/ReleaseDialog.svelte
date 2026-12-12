@@ -7,18 +7,20 @@
   import AlbumSearch from './AlbumSearch.svelte';
   import ReleaseDetails from './ReleaseDetails.svelte';
   import ReleaseForm from './ReleaseForm.svelte';
+  import CoverUpload from './CoverUpload.svelte';
   import Icon from './Icon.svelte';
 
-  let { original, records, initialStatus, close, saved }: {
+  let { original, records, editing, initialStatus, close, saved }: {
     original: Release | null;
     records: Release[];
+    editing: boolean;
     initialStatus: ReleaseData['status'];
     close: () => void;
-    saved: (message: string) => void;
+    saved: () => void;
   } = $props();
 
   const titles = {
-    search: 'Add release', details: 'Release details', edit: 'Edit release', create: 'Add release',
+    cover: 'Upload cover', search: 'Add release', details: 'Release details', edit: 'Edit release', create: 'Add release',
     duplicates: 'Possible duplicates', trash: 'Move to trash?', delete: 'Delete permanently?'
   };
   type Step = keyof typeof titles;
@@ -81,11 +83,7 @@
         } else error = problem.message || 'Save failed. Review your input and try again.';
         return;
       }
-      const messages = {
-        add: 'Release saved.', edit: 'Release updated.', restore: 'Release restored.',
-        trash: 'Moved to trash. Recover it within 30 days.', delete: 'Release permanently deleted.'
-      };
-      saved(messages[command.action]);
+      saved();
     } catch {
       error = 'Could not verify the write. Your input is still here. Check the archive before retrying.';
     } finally {
@@ -94,9 +92,14 @@
   }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="modal-heading" oncancel={e => { e.preventDefault(); if (!busy) close(); }}>
+<dialog bind:this={dialog} class:detail={step === 'details'} class:editing={editing}
+  onpointerdown={e => {
+    if (e.target !== dialog || busy || step !== 'details') return;
+    const rect = dialog.getBoundingClientRect();
+    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) close();
+  }} aria-labelledby="modal-heading" oncancel={e => { e.preventDefault(); if (!busy) close(); }}>
   <div class="top">
-    <h2 id="modal-heading">{titles[step]}</h2>
+    {#if step !== 'details'}<h2 id="modal-heading">{titles[step]}</h2>{/if}
     <button class="btn square" aria-label="Close dialog" disabled={busy} onclick={close}><Icon name="close" /></button>
   </div>
   <div class="body" inert={busy}>
@@ -104,6 +107,8 @@
       <AlbumSearch {choose} />
     {:else if step === 'details' && original}
       <ReleaseDetails release={original} />
+    {:else if step === 'cover' && original && editing}
+      <CoverUpload id={original.id} bind:busy done={() => change('details')} />
     {:else if step === 'edit' || step === 'create'}
       <ReleaseForm bind:draft isNew={!original} {submit} />
     {:else if step === 'duplicates'}
@@ -128,7 +133,7 @@
     {/if}
   </div>
   {#if error}<p class="notice" role="alert">{error}</p>{/if}
-  {#if step !== 'search'}
+  {#if editing && step !== 'search'}
     <div class="actions" inert={busy}>
       {#if busy}
         <span role="status">Saving…</span>
@@ -138,7 +143,8 @@
           <button class="btn primary push" onclick={() => original && save({ action: 'restore', original })}>Restore</button>
         {:else}
           <button class="link destructive" onclick={() => change('trash')}><Icon name="trash" /> Move to trash</button>
-          <button class="btn push" onclick={() => edit()}>Edit</button>
+          <button class="btn push" onclick={() => change('cover')}>Upload cover</button>
+          <button class="btn" onclick={() => edit()}>Edit</button>
           {#if original.status === 'Wishlist'}
             <button class="btn primary" onclick={() => edit(true)}>Mark as owned</button>
           {/if}
@@ -146,6 +152,8 @@
       {:else if step === 'edit' || step === 'create'}
         <button class="link" onclick={() => change(original ? 'details' : 'search')}>{original ? 'Cancel' : 'Back to search'}</button>
         <button class="btn primary push" form="release" type="submit">{original ? 'Save changes' : 'Save release'}</button>
+      {:else if step === 'cover'}
+        <button class="link" onclick={() => change('details')}>Cancel</button>
       {:else if step === 'duplicates'}
         <button class="link" onclick={() => change('create')}>Back to details</button>
         <button class="btn push" onclick={() => save({ action: 'add', data: draft, confirmed: duplicates.map(r => r.id) })}>
@@ -165,8 +173,11 @@
 
 <style>
   dialog { --pad: var(--s6); width: min(94vw, 710px); max-width: 100vw; max-height: 92dvh;
-    padding: 0; color: var(--ink); background: var(--surface); border: 1px solid var(--ink); }
-  dialog::backdrop { background: rgb(25 24 22 / 48%); }
+    padding: 0; color: var(--ink); background: var(--metal); border: 1px solid #686863; border-radius: 5px; }
+  dialog::backdrop { background: rgb(2 3 3 / 80%); }
+  dialog.detail { width: min(94vw, 880px); }
+  dialog.editing { border-color: #b24940; }
+  .detail .top { position:absolute; top:10px; right:6px; background:none; padding:0; border:0; }
   .top, .actions, .match { display: flex; align-items: center; justify-content: space-between;
     gap: 12px; flex-wrap: wrap; }
   .top, .actions { position: sticky; z-index: 1; background: var(--paper); padding: 14px var(--pad); }
@@ -174,7 +185,7 @@
   .top button { background: none; border: 0; }
   .body { padding: var(--pad); overflow-wrap: anywhere; }
   .actions { bottom: 0; border-top: var(--rule); }
-  .destructive { color: var(--danger); }
+  .destructive { color: #ff998b; }
   .match { border-top: var(--rule); padding: 16px 0; margin-top: 16px; }
   .match p { color: var(--muted); font-size: 13px; margin-top: 5px; }
   .notice { margin-inline: var(--pad); }

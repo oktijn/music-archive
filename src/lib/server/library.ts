@@ -23,11 +23,6 @@ function conflict(): never {
   throw new LibraryError('This release changed elsewhere. Refresh and review the latest version before saving.');
 }
 
-function clean(input: ReleaseData): ReleaseData {
-  return input.status === 'Owned' ? { ...input, priority: null }
-    : { ...input, acquired: null, rating: null, value: null };
-}
-
 export function equal(a: unknown, b: unknown) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
@@ -44,7 +39,8 @@ export function edit(current: Release, original: Release, data: ReleaseData) {
 
 export function decide(records: Release[], command: Command, now = new Date()): Change {
   if (command.action === 'add') {
-    const data = clean(command.data);
+    const data = command.data.status === 'Owned' ? command.data
+      : { ...command.data, acquired: null, value: null };
     const candidates = matches(data, records).map(m => m.record);
     if (command.convert) {
       const before = candidates.find(row => row.id === command.convert?.id);
@@ -63,8 +59,8 @@ export function decide(records: Release[], command: Command, now = new Date()): 
   if (!before || before.deletedAt !== original.deletedAt) conflict();
   if (action === 'edit' && !before.deletedAt) {
     if (original.status !== before.status) conflict();
-    const data = command.data.status === 'Owned' ? { ...command.data, priority: null }
-      : { ...command.data, acquired: original.acquired, rating: original.rating, value: original.value };
+    const data = command.data.status === 'Owned' ? command.data
+      : { ...command.data, acquired: original.acquired, value: original.value };
     return { kind: 'replace', before, record: edit(before, original, data) };
   }
   if (!equal(before, original)) conflict();
@@ -89,14 +85,19 @@ export class Library {
 
   constructor(private repository: MusicRepository) {}
 
-  async list() {
-    if (this.cache && this.cache.until > Date.now()) return this.cache.rows;
+  checkedAt = 0;
+
+  async list(refresh = false) {
+    if (!refresh && this.cache && this.cache.until > Date.now()) return this.cache.rows;
     if (this.reading) return this.reading;
     const pending = this.load();
     this.reading = pending;
     try {
       const rows = await pending;
-      if (this.reading === pending) this.cache = { rows, until: Date.now() + 30_000 };
+      if (this.reading === pending) {
+        this.checkedAt = Date.now();
+        this.cache = { rows, until: this.checkedAt + 30_000 };
+      }
       return rows;
     } finally {
       if (this.reading === pending) this.reading = undefined;

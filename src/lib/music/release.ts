@@ -13,8 +13,6 @@ export interface ReleaseData {
   genres: string[];
   styles: string[];
   status: typeof statuses[number];
-  priority: number | null;
-  rating: number | null;
   acquired: string | null;
   value: number | null;
   groupId: string | null;
@@ -31,7 +29,7 @@ export interface Release extends ReleaseData {
 export function blankRelease(status: ReleaseData['status']): ReleaseData {
   return {
     artist: '', title: '', type: null, format: null, year: null, editionYear: null,
-    labels: [], genres: [], styles: [], status, priority: null, rating: null,
+    labels: [], genres: [], styles: [], status,
     acquired: null, value: null, groupId: null, releaseId: null, discogsId: null, artwork: null
   };
 }

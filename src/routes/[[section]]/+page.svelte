@@ -6,35 +6,38 @@
   import Icon from '#lib/components/Icon.svelte';
   import Home from '#lib/components/Home.svelte';
   import Browser from '#lib/components/Browser.svelte';
+  import Trash from '#lib/components/Trash.svelte';
   import ReleaseDialog from '#lib/components/ReleaseDialog.svelte';
+  import { ArtworkCache, setArtwork } from '#lib/components/artwork.svelte.ts';
   import '../../style.css';
 
   let { data }: PageProps = $props();
-  const links = ['Home', 'Collection', 'Wishlist', 'Trash'];
+  const covers = setArtwork(new ArtworkCache());
   const title = $derived(data.section[0].toUpperCase() + data.section.slice(1));
   let records = $state.raw<Release[]>();
   let updated = $state<Date>();
   let busy = $state(false);
   let error = $state('');
-  let selected = $state.raw<Release | null>(null);
-  let showing = $state(false);
-  let message = $state('');
-  let search: HTMLInputElement;
+  let editing = $state(false);
+  let trash = $state(false);
+  let selected = $state.raw<Release | null | undefined>();
   let generation = 0;
+  const trashed = $derived(records?.filter(r => r.deletedAt) ?? []);
 
-  async function refresh() {
+  async function refresh(force = false) {
     const current = ++generation;
     busy = true;
     try {
-      const response = await fetch('/api/library');
+      const response = await fetch('/api/library' + (force ? '?refresh=1' : ''));
       const body = await response.json();
       if (current !== generation) return;
       if (!response.ok) {
         error = body.message || 'Archive unavailable.';
         return;
       }
-      records = body;
-      updated = new Date();
+      covers.versions = body.versions;
+      if (JSON.stringify(records) !== JSON.stringify(body.records)) records = body.records;
+      updated = new Date(body.checkedAt);
       error = '';
     } catch {
       error = 'Cannot reach the archive. Check the local server and try again.';
@@ -43,26 +46,12 @@
     }
   }
 
-  function open(record: Release | null) {
-    message = '';
-    selected = record;
-    showing = true;
-  }
+  function open(record: Release | null) { selected = record; }
+  function close() { selected = undefined; }
+  function saved() { close(); refresh(); }
+  function toggle() { editing = !editing; trash = false; }
 
-  function saved(result: string) {
-    showing = false;
-    message = result;
-    refresh();
-  }
-
-  function shortcut(event: KeyboardEvent) {
-    if (showing || event.key !== '/' || event.ctrlKey || event.metaKey ||
-        event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
-    event.preventDefault();
-    search.focus();
-  }
-
-  afterNavigate(() => { showing = false; if (search) search.value = ''; });
+  afterNavigate(() => { close(); trash = false; });
   onMount(() => {
     refresh();
     const updateIfDue = () => {
@@ -74,96 +63,129 @@
   });
 </script>
 
-<svelte:head><title>{title} · Music Archive</title></svelte:head>
-<svelte:window onkeydown={shortcut} />
+<svelte:head><title>{trash ? 'Trash' : title} · Music Archive</title></svelte:head>
 
-<header>
-  <div class="wrap masthead">
-    <a class="brand" href="/"><img src="/record.svg" width="38" height="38" alt="" />Music Archive</a>
-    <nav>
-      {#each links as name}
-        <a aria-current={title === name ? 'page' : undefined} href={name === 'Home' ? '/' : '/' + name.toLowerCase()}>{name}</a>
-      {/each}
-    </nav>
-    <form class="search global" action="/search" role="search">
-      <Icon name="search" />
-      <input type="search" name="q" bind:this={search} aria-label="Search archive" placeholder="Search archive…" />
-      <kbd>/</kbd>
-    </form>
-    <button class="btn primary add" onclick={() => open(null)} disabled={!records}><Icon name="plus" />Add release</button>
+<div class="receiver" class:editing>
+  <div class="panel">
+    <header>
+      <a class="brand" href="/" onclick={() => trash = false}>
+        <img src="/record.svg" width="42" height="42" alt="" />Music Archive
+      </a>
+      <nav>
+        {#each ['Collection','Wishlist'] as section}
+          <a class="btn" aria-current={!trash && title === section ? 'page' : undefined}
+            href={'/' + section.toLowerCase()} onclick={() => trash = false}>
+            <i class="lamp"></i>{section}
+          </a>
+        {/each}
+      </nav>
+      <button class="btn edit" aria-pressed={editing} onclick={toggle}>
+        <i class="lamp"></i>{editing ? 'Exit edit mode' : 'Edit collection'}
+      </button>
+    </header>
+
+    {#if editing}
+      <div class="recording">
+        <button class="btn" disabled={!records} onclick={() => open(null)}><Icon name="plus" />Add release</button>
+        <strong><i></i> Edit mode</strong>
+        <button class="btn" aria-pressed={trash} onclick={() => trash = !trash}>
+          <Icon name="trash" /> {trash ? 'Back to archive' : 'Trash (' + trashed.length + ')'}
+        </button>
+      </div>
+    {/if}
+
+    <main>
+      {#if error}
+        <div role="alert" class="notice">{error} {records ? 'Showing the last successful read.' : ''}
+          <button class="link" disabled={busy} onclick={() => refresh(true)}>Retry</button>
+        </div>
+      {/if}
+      {#if !records}
+        {#if !error}<p class="empty" role="status">Reading your archive…</p>{/if}
+      {:else if editing && trash}
+        <Trash records={trashed} {open} />
+      {:else if data.section === 'home'}
+        <Home {records} {open} />
+      {:else}
+        {#key data.section}
+          <Browser {title} records={records.filter(r => !r.deletedAt && r.status ===
+            (data.section === 'wishlist' ? 'Wishlist' : 'Owned'))} {open} />
+        {/key}
+      {/if}
+    </main>
+    <footer>
+      <span>© 2026 Tijn</span>
+      <span>Music Archive v0.2</span>
+      <div class="sync">
+        <span aria-live="polite">{updated ? 'Last checked ' + updated.toLocaleTimeString('en-GB') : 'Not checked'}</span>
+        <button class="btn" disabled={busy} onclick={() => refresh(true)}>
+          <Icon name="refresh" size={14} /> {busy ? 'Checking…' : 'Refresh database'}
+        </button>
+      </div>
+    </footer>
   </div>
-</header>
+</div>
 
-<main class="wrap">
-  {#if message}
-    <div role="status" class="notice">{message} <button class="link" onclick={() => message = ''}>Dismiss</button></div>
-  {/if}
-  {#if error}
-    <div role="alert" class="notice">{error} {records ? 'Showing the last successful read.' : ''}
-      <button class="link" disabled={busy} onclick={refresh}>Retry</button>
-    </div>
-  {/if}
-  {#if !records}
-    {#if busy}<p class="empty" role="status">Reading your archive…</p>{/if}
-  {:else if data.section === 'home'}
-    <Home {records} {open} />
-  {:else}
-    {#key JSON.stringify(data)}
-      <Browser {records} section={data.section} initial={data.term} decade={data.decade} {open} />
-    {/key}
-  {/if}
-</main>
-
-{#if showing && records}
-  <ReleaseDialog original={selected} {records} initialStatus={data.section === 'wishlist' ? 'Wishlist' : 'Owned'}
-    close={() => showing = false} {saved} />
+{#if selected !== undefined && records}
+  <ReleaseDialog original={selected} {records} {editing} initialStatus={data.section === 'wishlist' ? 'Wishlist' : 'Owned'}
+    {close} {saved} />
 {/if}
 
-<footer class="wrap">
-  <span>Music Archive <span class="version">v0.1</span></span>
-  <span>Metadata by <a href="https://musicbrainz.org/">MusicBrainz</a> · Covers via <a href="https://coverartarchive.org/">Cover Art Archive</a></span>
-  <button class="link" disabled={busy} onclick={refresh}>
-    <Icon name="refresh" size={14} /> {busy ? 'Checking…' : updated ? 'Checked ' + updated.toLocaleTimeString('en-GB') : 'Retry'}
-  </button>
-</footer>
-
 <style>
-  header { background: var(--surface); border-bottom: 1px solid var(--ink); }
-  .masthead, nav, .brand, nav a, footer { display: flex; align-items: center; }
-  .masthead { gap: var(--s4); min-height: 76px; }
-  .brand { gap: 10px; white-space: nowrap; font-size: 24px; font-weight: 750; letter-spacing: -.055em; }
-  nav { align-self: stretch; margin-left: clamp(10px, 2.6vw, 42px); gap: clamp(18px, 2vw, 34px); }
-  nav a { height: 100%; font-size: 15px; font-weight: 550; position: relative; }
-  nav a[aria-current] { font-weight: 700; }
-  nav a:hover { color: var(--accent-text); }
-  nav a[aria-current]::after { content: ''; position: absolute; bottom: -1px; left: 0; width: 100%; height: 4px; background: var(--accent); }
-  .global { margin-left: auto; width: clamp(185px, 19vw, 292px); }
-  kbd { padding: 1px 5px; border: var(--rule); font: 12px var(--mono); color: var(--muted); }
-  main { padding-block: 32px; min-height: 70vh; }
-  footer { justify-content: space-between; gap: var(--s4); padding-block: 20px; border-top: var(--rule);
-    font-size: 12px; color: var(--muted); flex-wrap: wrap; }
-  footer a { text-decoration: underline; }
-  .version { font-family: var(--mono); }
-  @media(max-width: 1030px) {
-    .masthead { min-height: 0; flex-wrap: wrap; gap: 0 var(--s4); padding-top: 16px; }
-    nav { order: 4; width: 100%; height: 52px; margin: 0; gap: var(--s6); }
-    .global { width: min(32vw, 300px); }
-    main { padding-block: 24px; }
+  .receiver { width: min(1410px, 96%); margin: clamp(14px, 3.4vh, 48px) auto;
+    border-radius: 8px; padding-inline: clamp(17px, 2.4vw, 36px);
+    background: linear-gradient(90deg, #0007, #fff2 3px, transparent 10px 99%,#0007),var(--wood);
+    box-shadow: inset 0 2px 2px #fff3, inset 0 -3px 4px #000b, 0 16px 34px #0009, 0 3px 5px #0009; }
+  .panel { position: relative; background: var(--metal); box-shadow: 0 0 0 2px #0e0e0e, 0 0 8px 3px #000b; }
+  header, footer, .recording, .sync, .brand, nav { display:flex; align-items:center; }
+  header, footer { padding-inline: var(--inset); gap: var(--s6); position: relative;
+    background: linear-gradient(#ffffff0c, #0002); box-shadow: inset 0 1px #fff3, inset 0 -1px #000; }
+  header { min-height: 84px; border-bottom: 1px solid #0008; }
+  header::before, header::after, footer::before, footer::after {
+    content:''; position:absolute; width:8px; height:8px; border-radius:50%; left:10px;
+    background: linear-gradient(125deg,#4a4b49 42%,#060707 42% 60%,#333 60%);
+    box-shadow: 0 1px 1px #fff4,0 0 0 1px #151515,inset 0 1px 2px #000; }
+  header::after, footer::after { left:auto; right:10px; transform:rotate(83deg); }
+  .brand { gap: 12px; font-size: clamp(22px,2.1vw,30px); font-weight: 750; font-style: italic;
+    text-shadow: 0 1px 2px #000; letter-spacing: -.055em; white-space: nowrap; }
+  nav { padding: 4px; background:#141514; gap:4px; box-shadow: inset 0 2px 4px #000,0 1px #fff3;
+    border-radius:5px; margin-left: clamp(5px,3vw,60px); }
+  nav .btn { min-width: clamp(115px, 11vw, 156px); }
+  .edit { margin-left: auto; }
+  .editing .edit, .editing .edit .lamp { --lit: var(--red); }
+  .editing .edit { color: #ff9382; }
+  .recording { display:grid; grid-template-columns: 1fr auto 1fr; gap: 9px;
+    padding: 12px var(--inset); background: #210f0e90; border-bottom: 1px solid #9a4240; }
+  .recording .btn { justify-self: start; }
+  .recording .btn:last-child { justify-self: end; }
+  .recording strong { color: var(--red); font: bold 16px var(--mono); letter-spacing: .14em;
+    text-transform: uppercase; text-shadow: 0 0 10px #f3322b99; }
+  .recording i { display:inline-block; width:10px; height:10px; margin-right:4px;
+    border-radius:50%; background:var(--red); box-shadow:0 0 10px #ff392f; }
+  .editing .panel::after { content:''; position:absolute; pointer-events:none; inset:3px; z-index: 4;
+    border: 1px solid #ea635996; box-shadow: 0 0 10px #ff342843, inset 0 0 10px #ff342826;
+    --mark: linear-gradient(var(--red) 0 0);
+    background: var(--mark) left top, var(--mark) right top, var(--mark) left bottom, var(--mark) right bottom,
+      var(--mark) left top, var(--mark) right top, var(--mark) left bottom, var(--mark) right bottom;
+    background-size: 30px 3px,30px 3px,30px 3px,30px 3px,3px 30px,3px 30px,3px 30px,3px 30px;
+    background-repeat: no-repeat; }
+  main { min-height: 380px; }
+  footer { padding-block: 15px; color: var(--muted); font: 12px var(--mono); border-top: 1px solid #090909; }
+  .sync { gap: 18px; margin-left:auto; }
+  .sync .btn { font-size: 12px; min-height: 32px; }
+  @media(max-width: 780px) {
+    .receiver { width: 100%; padding-inline: 8px; margin:0 auto; border-radius: 0; }
+    header, footer { flex-wrap: wrap; gap: 14px; padding-block: 16px; }
+    header::after,header::before,footer::after,footer::before { display:none; }
+    nav { width:100%; margin:0; order:3; }
+    nav .btn { flex:1; }
+    .brand { gap: 7px; }
+    .brand img { width: 30px; height:30px; }
+    footer, .sync { justify-content:space-between; }
+    .sync { width:100%; margin:0; gap:7px; }
+    .edit, .sync .btn { padding-inline: 8px; font-size:12px; }
+    .recording { grid-template-columns: 1fr 1fr; }
+    .recording strong { grid-row:1; grid-column:1/-1; text-align:center; }
   }
-  @media(max-width: 650px) {
-    .global { width: 36px; border: 0; padding: 0; justify-content: center; background: transparent; position: relative; }
-    .global input { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
-    .global:focus-within { width: 100%; position: absolute; top: 0; left: 0; height: 65px; padding: var(--s4);
-      z-index: 1; background: var(--surface); }
-    .global:focus-within input { position: static; opacity: 1; }
-    kbd { display: none; }
-    .brand { font-size: 20px; gap: 6px; }
-    .brand img { width: 30px; height: 30px; }
-    .masthead { column-gap: 4px; }
-    .add { padding-inline: 9px; font-size: 13px; gap: 4px; }
-    nav { gap: 0; justify-content: space-between; }
-    nav a { font-size: 14px; }
-    main { padding-block: 18px; }
-  }
-  @media(max-width: 370px) { .brand { font-size: 17px; } .brand img { width: 23px; } }
+  @media(max-width:410px) { .brand {font-size:18px;} header {gap:8px;} .edit {font-size:11px;} }
 </style>

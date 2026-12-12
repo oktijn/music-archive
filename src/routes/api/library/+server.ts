@@ -2,6 +2,7 @@ import type { RequestHandler } from './$types';
 import { library } from '#lib/server/config.ts';
 import { LibraryError } from '#lib/server/library.ts';
 import { commandSchema } from '#lib/server/validation.ts';
+import { artwork } from '#lib/server/artwork/index.ts';
 
 function failure(error: unknown) {
   if (error instanceof LibraryError) {
@@ -10,9 +11,12 @@ function failure(error: unknown) {
   return Response.json({ message: 'Unexpected archive error. Check server configuration and sheet structure.' }, { status: 500 });
 }
 
-export const GET: RequestHandler = async () => {
+export const GET: RequestHandler = async ({ url }) => {
   try {
-    return Response.json(await library().list(), { headers: { 'Cache-Control': 'private, no-store' } });
+    const archive = library();
+    const records = await archive.list(url.searchParams.has('refresh'));
+    const data = { records, versions: await artwork.versions(records), checkedAt: archive.checkedAt };
+    return Response.json(data, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return failure(error);
   }

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { MetadataProvider } from '../../music/metadata.ts';
 import type { ReleaseData } from '../../music/release.ts';
 import { MusicBrainz } from './musicbrainz.ts';
+import { cachedJson, digest } from '../cache.ts';
 
 export const provider: MetadataProvider = new MusicBrainz(MUSICBRAINZ_CONTACT || 'https://github.com/oktijn');
 
@@ -35,7 +36,13 @@ function identify(row: ReleaseData) {
   });
 }
 
-// Cache only identifiers, never image bytes or personal metadata.
+export async function tracklist(row: ReleaseData) {
+  const group = row.releaseId ? null : await coverMatch(row);
+  if (!row.releaseId && !group) return null;
+  const file = '.cache/tracks/' + digest(JSON.stringify([row.releaseId, group])) + '.json';
+  return cachedJson(file, () => provider.tracks(group, row.releaseId));
+}
+
 export async function coverMatch(row: ReleaseData) {
   if (row.groupId) return row.groupId;
   if (!row.artist || !row.title) return null;

@@ -30,5 +30,5 @@ export function acquire(wish: Release, input: ReleaseData): Release {
       Object.assign(result, { [key]: value });
     }
   }
-  return { ...result, id: wish.id, status: 'Owned', priority: null, deletedAt: null };
+  return { ...result, id: wish.id, status: 'Owned', deletedAt: null };
 }

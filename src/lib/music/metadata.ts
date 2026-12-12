@@ -1,4 +1,5 @@
 import type { ReleaseData } from './release.ts';
+import type { Tracklist } from './tracks.ts';
 
 export type Album = Pick<ReleaseData, 'artist' | 'title' | 'type' | 'year' | 'genres' | 'artwork'> & {
   groupId: string;
@@ -20,6 +21,7 @@ export interface MetadataProvider {
   editions(groupId: string, offset: number): Promise<EditionPage>;
   identify(records: ReleaseData[]): Promise<(string | null)[]>;
   genres(groupId: string): Promise<string[]>;
+  tracks(groupId: string | null, releaseId: string | null): Promise<Tracklist | null>;
 }
 
 export function coverUrl(groupId: string) {

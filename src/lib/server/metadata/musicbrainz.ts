@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { normalize, releaseTypes, type ReleaseData } from '../../music/release.ts';
 import { coverUrl, type Album, type Edition, type MetadataProvider } from '../../music/metadata.ts';
 import { musicBrainzRequest } from './requests.ts';
+import { parseTracks, standardEdition } from './tracks.ts';
 
 const groups = z.object({
   'release-groups': z.array(z.object({
@@ -105,6 +106,17 @@ export class MusicBrainz implements MetadataProvider {
     }).parse(raw);
     return genres.filter(g => g.count > 0).sort((a,b) => b.count - a.count)
       .slice(0, 6).map(g => g.name);
+  }
+
+  async tracks(groupId: string | null, releaseId: string | null) {
+    let id = releaseId;
+    if (!id && groupId) {
+      id = standardEdition(await this.get('release/', {
+        'release-group': groupId, inc: 'media', status: 'official', limit: '100'
+      }));
+    }
+    if (!id) return null;
+    return parseTracks(await this.get('release/' + id, { inc: 'recordings' }), Boolean(releaseId));
   }
 
   async identify(records: ReleaseData[]) {

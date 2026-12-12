@@ -12,8 +12,6 @@ export const dataSchema = z.strictObject({
   format: z.enum(formats).nullable(),
   year, editionYear: year, labels: tags, genres: tags, styles: tags,
   status: z.enum(statuses),
-  priority: z.int().min(1).max(3).nullable(),
-  rating: z.number().min(0.5).max(5).multipleOf(0.5).nullable(),
   acquired: z.iso.date().nullable(),
   value: z.number().min(0).max(1e9).multipleOf(0.01).nullable(),
   groupId: z.uuid().nullable(),

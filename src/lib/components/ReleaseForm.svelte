@@ -64,26 +64,9 @@
       <label>Acquisition date
         <input type="date" value={draft.acquired ?? ''} onchange={e => draft.acquired = e.currentTarget.value || null} />
       </label>
-      <label>Personal rating
-        <select bind:value={draft.rating}>
-          <option value={null}>Unrated</option>
-          {#each Array.from({ length: 10 }, (_, i) => (10 - i) / 2) as rating}
-            <option value={rating}>{rating} ★</option>
-          {/each}
-        </select>
-      </label>
       <label>Estimated value (€)
         <input type="number" step="0.01" min="0" max="1000000000" placeholder="Unknown"
           value={draft.value} oninput={e => draft.value = number(e.currentTarget)} />
-      </label>
-    {:else}
-      <label>Wishlist priority
-        <select bind:value={draft.priority}>
-          <option value={null}>Unassigned</option>
-          <option value={1}>1 · Highest</option>
-          <option value={2}>2 · Medium</option>
-          <option value={3}>3 · Lowest</option>
-        </select>
       </label>
     {/if}
     <label>Release type

@@ -36,14 +36,13 @@ it('coalesces reads, resolves a moved ID on conversion, and invalidates the snap
   const [[original]] = await Promise.all([library.list(), library.list()]);
   expect(request).toHaveBeenCalledTimes(2);
   const { id, deletedAt, ...data } = original;
-  await library.save({ action: 'edit', original, data: { ...data, status: 'Owned', rating: 4.5, value: 0 } });
+  await library.save({ action: 'edit', original, data: { ...data, status: 'Owned', value: 0 } });
   const updates = request.mock.calls[4][0].data.requests;
-  expect(updates).toHaveLength(4);
+  expect(updates).toHaveLength(2);
   expect(updates.map((r: { updateCells: { start: object } }) => r.updateCells.start)).toEqual(
-    [10, 11, 12, 14].map(columnIndex => ({ sheetId: 10, rowIndex: 2, columnIndex }))
+    [10, 14].map(columnIndex => ({ sheetId: 10, rowIndex: 2, columnIndex }))
   );
-  expect(updates[1].updateCells.rows[0].values).toEqual([{}]);
-  expect(updates[3].updateCells.rows[0].values).toEqual([{ userEnteredValue: { numberValue: 0 } }]);
+  expect(updates[1].updateCells.rows[0].values).toEqual([{ userEnteredValue: { numberValue: 0 } }]);
   expect(await library.list()).toEqual([]);
 });
 

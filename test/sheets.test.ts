@@ -18,6 +18,13 @@ it('reads physical rows, dates, links, tags and missing values', () => {
   expect(newRow({ ...row, artist: '=TEST()' })[1]).toEqual({ userEnteredValue: { stringValue: '=TEST()' } });
 });
 
+it('leaves legacy columns unused and keeps subsequent cell offsets stable', () => {
+  expect(row).not.toHaveProperty('priority');
+  expect(row).not.toHaveProperty('rating');
+  expect(newRow(row).slice(11, 13)).toEqual([{}, {}]);
+  expect(changedCells(row, { ...row, status: 'Wishlist' }).map(c => c.column)).toEqual([10]);
+});
+
 it('refuses mismatched headings, missing IDs and ID collisions', () => {
   expect(() => parseTabs([['Artist'], cells])).toThrow();
   expect(() => parseTabs([headings, cells.slice(0, 15)])).toThrow();
@@ -25,10 +32,10 @@ it('refuses mismatched headings, missing IDs and ID collisions', () => {
 });
 
 it('writes only changed cells at the freshly resolved row index', () => {
-  const record = { ...row, rating: null };
-  expect(changedCells(row, record)).toEqual([{ column: 12, cell: {} }]);
+  const record = { ...row, acquired: null };
+  expect(changedCells(row, record)).toEqual([{ column: 13, cell: {} }]);
   expect(requestsFor(parsed, tabs, [{ kind: 'replace', before: row, record }])).toEqual([
-    { updateCells: { start: { sheetId: 7, rowIndex: 2, columnIndex: 12 },
+    { updateCells: { start: { sheetId: 7, rowIndex: 2, columnIndex: 13 },
       fields: 'userEnteredValue', rows: [{ values: [{}] }] } }
   ]);
 });

@@ -1,21 +1,39 @@
 import type { RequestHandler } from './$types';
 import { library } from '#lib/server/config.ts';
-import { coverMatch } from '#lib/server/metadata/index.ts';
-import { coverUrl, imageUrl } from '#lib/music/metadata.ts';
+import { artwork, cover } from '#lib/server/artwork/index.ts';
+import { boundedBytes, uploadLimit } from '#lib/server/artwork/storage.ts';
 
 export const GET: RequestHandler = async ({ url }) => {
   try {
-    const id = url.searchParams.get('id');
-    const record = (await library().list()).find(row => row.id === id);
-    if (!record) return new Response(null, { status: 404 });
-    const group = await coverMatch(record);
-    if (!group) return new Response(null, { status: 404, headers: { 'Cache-Control': 'private, max-age=3600' } });
-    const size = Number(url.searchParams.get('size'));
-    return new Response(null, { status: 302, headers: {
-      Location: imageUrl(coverUrl(group), size === 1200 ? 1200 : size === 500 ? 500 : 250),
-      'Cache-Control': 'private, max-age=86400'
+    const row = (await library().list()).find(row => row.id === url.searchParams.get('id'));
+    if (!row) return new Response(null, { status: 404 });
+    const version = (await artwork.versions([row]))[row.id];
+    const bytes = await cover(row, version, url.searchParams.has('large'));
+    if (!bytes) return new Response(null, { status: 404 });
+    return new Response(new Uint8Array(bytes), { headers: {
+      'Content-Type': 'image/webp',
+      'Cache-Control': url.searchParams.get('v') === version ? 'private, max-age=604800, immutable' : 'no-store',
+      'X-Content-Type-Options': 'nosniff'
     } });
   } catch {
     return new Response(null, { status: 503 });
+  }
+};
+
+export const POST: RequestHandler = async ({ request, url }) => {
+  if (request.headers.get('origin') !== url.origin) return new Response(null, { status: 403 });
+  if (!['image/jpeg','image/webp','image/png'].includes(request.headers.get('content-type') ?? '') ||
+      Number(request.headers.get('content-length')) > uploadLimit) {
+    return Response.json({ message: 'Choose a JPEG, PNG or WebP up to 12 MB.' }, { status: 400 });
+  }
+  try {
+    const row = (await library().list(true)).find(r => !r.deletedAt && r.id === url.searchParams.get('id'));
+    if (!row || (await artwork.versions([row]))[row.id] !== url.searchParams.get('v')) {
+      return Response.json({ message: 'The release changed. Refresh the database before replacing its cover.' }, { status: 409 });
+    }
+    await artwork.upload(row.id, await boundedBytes(request.body, uploadLimit));
+    return Response.json({ version: (await artwork.versions([row]))[row.id] });
+  } catch {
+    return Response.json({ message: 'Cover could not be saved. Check the image, database and artwork directory.' }, { status: 422 });
   }
 };

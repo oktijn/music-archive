@@ -3,6 +3,10 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  server: { watch: { ignored: ['**/.cache/**'] } },
+  server: {
+    host: 'localhost',
+    watch: { ignored: ['**/.cache/**', '**/.local/**'] },
+    fs: { deny: ['.env', '.env.*', '**/.git/**', '**/.local/**', '**/.cache/**', '*.{crt,pem,key}'] }
+  },
   plugins: [sveltekit({ adapter: adapter() })]
 });

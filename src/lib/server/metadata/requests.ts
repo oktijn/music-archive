@@ -21,14 +21,14 @@ async function reserve(background: boolean) {
 async function request(url: string, contact: string, background: boolean, retry = true): Promise<unknown> {
   await reserve(background);
   const response = await fetch(url, {
-    headers: { 'User-Agent': `MusicArchive/0.1 (${contact})`, Accept: 'application/json' },
+    headers: { 'User-Agent': `MusicArchive/0.2 (${contact})`, Accept: 'application/json' },
     signal: AbortSignal.timeout(12_000)
   });
   if (response.ok) return response.json();
   if ([429, 503].includes(response.status)) {
     const seconds = Number(response.headers.get('Retry-After')) || 10;
     next = Math.max(next, Date.now() + seconds * 1000);
-    if (background && retry && seconds <= 15) return request(url, contact, background, false);
+    if (retry && seconds <= 15) return request(url, contact, background, false);
   }
   throw new Error('MusicBrainz unavailable');
 }

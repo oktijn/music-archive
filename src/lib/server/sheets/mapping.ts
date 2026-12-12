@@ -5,14 +5,18 @@ import { recordSchema } from '../validation.ts';
 export const columns = {
   artist: 'Artist', title: 'Title', type: 'Release type', format: 'Format',
   year: 'Release year', editionYear: 'Edition year', labels: 'Label', genres: 'Genre',
-  styles: 'Style', status: 'Status', priority: 'Wishlist priority', rating: 'Personal rating',
+  styles: 'Style', status: 'Status',
   acquired: 'Acquisition date', value: 'Estimated value (EUR)', id: 'Internal ID',
   groupId: 'MusicBrainz release group ID', releaseId: 'MusicBrainz release ID',
   discogsId: 'Discogs release ID', artwork: 'Artwork URL', deletedAt: 'Deleted at'
 } satisfies Record<keyof Release, string>;
 
-export const headers = ['Cover artwork', ...Object.values(columns)];
-const fields = Object.keys(columns) as (keyof Release)[];
+// L and M remain reserved for compatibility with the shared workbook.
+const fields: (keyof Release | null)[] = Object.keys(columns) as (keyof Release)[];
+fields.splice(10, 0, null, null);
+export const headers = ['Cover artwork', ...fields.map((key, index) =>
+  key ? columns[key] : index === 10 ? 'Wishlist priority' : 'Personal rating'
+)];
 const epoch = Date.UTC(1899, 11, 30);
 const day = 86_400_000;
 
@@ -23,12 +27,13 @@ export interface Location { tab: Tab; index: number }
 export function readRow(row: Cell[], tab: Tab, index: number): Release {
   const values: Record<string, unknown> = {};
   fields.forEach((key, i) => {
+    if (!key) return;
     const raw = row[i + 1];
     const text = String(raw ?? '').trim();
     if (['labels', 'genres', 'styles'].includes(key)) values[key] = tags(text);
     else if (['artist', 'title'].includes(key)) values[key] = text;
     else if (!text) values[key] = null;
-    else if (['year', 'editionYear', 'priority', 'rating', 'value'].includes(key)) {
+    else if (['year', 'editionYear', 'value'].includes(key)) {
       values[key] = Number(text);
     } else if (key === 'acquired' && typeof raw === 'number' && raw >= 0 && raw < 3_000_000) {
       values[key] = new Date(epoch + raw * day).toISOString().slice(0, 10);
@@ -72,7 +77,7 @@ export function cellValue(key: keyof Release, row: Release) {
 }
 
 export function changedCells(before: Release, after: Release) {
-  return fields.flatMap((key, i) => equal(before[key], after[key]) ? []
+  return fields.flatMap((key, i) => !key || equal(before[key], after[key]) ? []
     : [{ column: i + 1, cell: cellValue(key, after) }]);
 }
 
@@ -81,6 +86,6 @@ export function newRow(record: Release) {
   const formulaValue = '=IFERROR(IMAGE(INDEX(T:T,ROW())),"")';
   return [
     { userEnteredValue: { formulaValue } },
-    ...fields.slice(0, -1).map(key => cellValue(key, record))
+    ...fields.slice(0, -1).map(key => key ? cellValue(key, record) : {})
   ];
 }
