@@ -4,8 +4,8 @@
   import { getArtwork } from './artwork.svelte.ts';
   import { untrack } from 'svelte';
 
-  let { release, width, tall, active, preview, open }: {
-    release: Release; width: number; tall: boolean; active: boolean;
+  let { release, width, tall, active, gap, match, preview, open }: {
+    release: Release; width: number; gap: number; match: boolean | undefined; tall: boolean; active: boolean;
     preview: (node: HTMLElement) => void; open: () => void;
   } = $props();
 
@@ -18,6 +18,7 @@
   const size = $derived(Math.min(tall ? 14 : 12, Math.max(9, (tall ? 530 : 334) / length)));
   let node: HTMLButtonElement;
   let touch = false;
+  let hover: ReturnType<typeof setTimeout>;
   let visible = $state(false);
 
   $effect(() => {
@@ -25,7 +26,7 @@
       if (entry.isIntersecting) { visible = true; observer.disconnect(); }
     }, { rootMargin: '220px' });
     observer.observe(node);
-    return () => observer.disconnect();
+    return () => { observer.disconnect(); clearTimeout(hover); };
   });
   $effect(() => {
     const row = release;
@@ -34,11 +35,12 @@
   });
 </script>
 
-<button bind:this={node} class="spine" class:active class:tall
+<button bind:this={node} class="spine" class:active class:tall class:slant={gap > 0} class:dim={match === false} class:hit={match === true} style:margin-left={gap + 'px'}
   aria-label={release.artist + ' — ' + release.title + ', ' + (release.format ?? 'unknown format')}
   style:width={width + 'px'} style:--paint={'rgb(' + color.join(',') + ')'}
   style:--type={font} style:--size={size + 'px'} style:color={lightText(color) ? '#fffaeb' : '#121210'}
-  onpointerenter={e => { if (e.pointerType === 'mouse') preview(node); }}
+  onpointerenter={e => { if (e.pointerType === 'mouse') hover = setTimeout(() => preview(node), 85); }}
+  onpointerleave={() => clearTimeout(hover)}
   onpointerdown={e => touch = e.pointerType === 'touch'}
   onfocus={() => { if (node.matches(':focus-visible')) preview(node); }}
   onkeydown={e => {
@@ -75,5 +77,12 @@
   .tall { padding: 0; border-radius: 1px; border-right-width: 2px; }
   .tall::after { background: linear-gradient(90deg,#0008,#fff2 9%,transparent 18% 77%,#0008),
     linear-gradient(#0006,transparent 15% 92%,#0006); }
-  .active { transform: translateY(-5px); outline: 1px solid var(--amber); z-index: 1; }
+  .spine { transition:filter .25s, box-shadow .22s; transform-origin:bottom center }
+  .slant { transform:rotate(-2.6deg) }
+  .slant.tall { transform:rotate(-1.65deg) }
+  .dim:not(:focus-visible) { filter: brightness(.38) saturate(.5) }
+  .spine.hit { z-index:1; filter:brightness(1.15); box-shadow:0 -4px 14px #ffcd73,0 0 0 1px #ffdb88 }
+  .spine.active { background:linear-gradient(90deg,#000d,#04030370 55%,#000c);
+    box-shadow:inset 0 8px 18px #000b; filter:none; border:none; transform:none }
+  .active .printing,.active::after { visibility:hidden }
 </style>

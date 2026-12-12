@@ -5,8 +5,9 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   server: {
     host: 'localhost',
-    watch: { ignored: ['**/.cache/**', '**/.local/**'] },
-    fs: { deny: ['.env', '.env.*', '**/.git/**', '**/.local/**', '**/.cache/**', '*.{crt,pem,key}'] }
+    watch: { ignored: ['**/.cache/**', '**/.local/**', '**/previews/**', '**/exports/**'] },
+    fs: { deny: ['.env', '.env.*', '**/.git/**', '**/.local/**', '**/.cache/**', '**/previews/**',
+      '**/exports/**', '**/backups/**', '**/credentials/**', '*.{crt,pem,key}'] }
   },
   plugins: [sveltekit({ adapter: adapter() })]
 });

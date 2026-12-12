@@ -2,24 +2,19 @@
   import { onMount } from 'svelte';
   import { duration, side, type Tracklist } from '../music/tracks.ts';
 
-  let { id }: { id: string } = $props();
+  import type { Release } from '../music/release.ts';
+  import { getTracks } from './tracks.ts';
+
+  let { release }: { release: Release } = $props();
   let tracks = $state.raw<Tracklist | null>();
   let error = $state(false);
-  const controller = new AbortController();
 
   async function load() {
     error = false;
-    try {
-      const response = await fetch('/api/tracks?' + new URLSearchParams({ id }), { signal: controller.signal });
-      if (!response.ok) throw new Error();
-      tracks = await response.json();
-    } catch { error = true; }
+    try { tracks = await getTracks(release); }
+    catch { error = true; }
   }
-
-  onMount(() => {
-    load();
-    return () => controller.abort();
-  });
+  onMount(() => { load(); });
 </script>
 
 <section>
@@ -30,11 +25,13 @@
   {#if error}
     <p role="alert">Tracklist temporarily unavailable. <button class="link" onclick={load}>Try again</button></p>
   {:else if tracks === undefined}
-    <p role="status">Looking up tracks…</p>
+    <p class="loading" role="status">Looking up tracks…</p>
   {:else if !tracks}
     <p>No reliable tracklist match.</p>
   {:else}
-    <p>{tracks.edition ? 'Matched edition' : 'Standard release · Your edition may differ'}</p>
+    {#if tracks.edition}<p>Matched edition</p>
+    {:else if release.status === 'Owned' && release.editionYear}<p>Album tracklist · Pressing unverified</p>
+    {:else}<p>Album tracklist</p>{/if}
     {#each tracks.media as disc}
       {#if tracks.media.length > 1}
         <h4>{disc.format?.includes('Vinyl') ? 'Record' : 'Disc'} {disc.position}</h4>
@@ -55,6 +52,8 @@
 </section>
 
 <style>
+  .loading { animation: pulse 1.4s ease-in-out infinite alternate; }
+  @keyframes pulse { from {opacity:.55} to {opacity:1} }
   section { min-width:0; }
   .top { display:flex; justify-content:space-between; align-items:center; gap:5px; }
   .top .time { color:var(--amber); }

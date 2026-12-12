@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { afterNavigate } from '$app/navigation';
+  import Lever from '#lib/components/Lever.svelte';
+  import { afterNavigate, goto, onNavigate } from '$app/navigation';
   import type { PageProps } from './$types';
   import type { Release } from '#lib/music/release.ts';
   import Icon from '#lib/components/Icon.svelte';
@@ -51,6 +52,20 @@
   function saved() { close(); refresh(); }
   function toggle() { editing = !editing; trash = false; }
 
+  onNavigate(navigation => {
+    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const rooms = ['/','/collection','/wishlist'];
+    const direction = rooms.indexOf(navigation.to?.url.pathname ?? '') - rooms.indexOf(location.pathname);
+    if (!direction) return;
+    document.documentElement.dataset.pan = direction > 0 ? 'right' : 'left';
+    return new Promise<void>(resolve => {
+      const transition = document.startViewTransition(async () => {
+        resolve();
+        await navigation.complete;
+      });
+      transition.finished.finally(() => delete document.documentElement.dataset.pan);
+    });
+  });
   afterNavigate(() => { close(); trash = false; });
   onMount(() => {
     refresh();
@@ -72,12 +87,8 @@
         <img src="/record.svg" width="42" height="42" alt="" />Music Archive
       </a>
       <nav>
-        {#each ['Collection','Wishlist'] as section}
-          <a class="btn" aria-current={!trash && title === section ? 'page' : undefined}
-            href={'/' + section.toLowerCase()} onclick={() => trash = false}>
-            <i class="lamp"></i>{section}
-          </a>
-        {/each}
+        <Lever options={['Collection','Wishlist']} label="bookcase" value={trash ? '' : title}
+          change={v => { trash = false; goto('/' + v.toLowerCase()); }} />
       </nav>
       <button class="btn edit" aria-pressed={editing} onclick={toggle}>
         <i class="lamp"></i>{editing ? 'Exit edit mode' : 'Edit collection'}
@@ -87,7 +98,7 @@
     {#if editing}
       <div class="recording">
         <button class="btn" disabled={!records} onclick={() => open(null)}><Icon name="plus" />Add release</button>
-        <strong><i></i> Edit mode</strong>
+        <strong><i class="lamp on"></i> Edit mode</strong>
         <button class="btn" aria-pressed={trash} onclick={() => trash = !trash}>
           <Icon name="trash" /> {trash ? 'Back to archive' : 'Trash (' + trashed.length + ')'}
         </button>
@@ -105,7 +116,7 @@
       {:else if editing && trash}
         <Trash records={trashed} {open} />
       {:else if data.section === 'home'}
-        <Home {records} {open} />
+        <Home {records} refresh={() => refresh(true)} />
       {:else}
         {#key data.section}
           <Browser {title} records={records.filter(r => !r.deletedAt && r.status ===
@@ -114,8 +125,8 @@
       {/if}
     </main>
     <footer>
-      <span>© 2026 Tijn</span>
-      <span>Music Archive v0.2</span>
+      <span>© 2026 Tijn. All rights reserved.</span>
+      <span>Music Archive v0.3</span>
       <div class="sync">
         <span aria-live="polite">{updated ? 'Last checked ' + updated.toLocaleTimeString('en-GB') : 'Not checked'}</span>
         <button class="btn" disabled={busy} onclick={() => refresh(true)}>
@@ -132,60 +143,42 @@
 {/if}
 
 <style>
-  .receiver { width: min(1410px, 96%); margin: clamp(14px, 3.4vh, 48px) auto;
-    border-radius: 8px; padding-inline: clamp(17px, 2.4vw, 36px);
-    background: linear-gradient(90deg, #0007, #fff2 3px, transparent 10px 99%,#0007),var(--wood);
-    box-shadow: inset 0 2px 2px #fff3, inset 0 -3px 4px #000b, 0 16px 34px #0009, 0 3px 5px #0009; }
-  .panel { position: relative; background: var(--metal); box-shadow: 0 0 0 2px #0e0e0e, 0 0 8px 3px #000b; }
-  header, footer, .recording, .sync, .brand, nav { display:flex; align-items:center; }
-  header, footer { padding-inline: var(--inset); gap: var(--s6); position: relative;
-    background: linear-gradient(#ffffff0c, #0002); box-shadow: inset 0 1px #fff3, inset 0 -1px #000; }
-  header { min-height: 84px; border-bottom: 1px solid #0008; }
-  header::before, header::after, footer::before, footer::after {
-    content:''; position:absolute; width:8px; height:8px; border-radius:50%; left:10px;
-    background: linear-gradient(125deg,#4a4b49 42%,#060707 42% 60%,#333 60%);
-    box-shadow: 0 1px 1px #fff4,0 0 0 1px #151515,inset 0 1px 2px #000; }
-  header::after, footer::after { left:auto; right:10px; transform:rotate(83deg); }
-  .brand { gap: 12px; font-size: clamp(22px,2.1vw,30px); font-weight: 750; font-style: italic;
-    text-shadow: 0 1px 2px #000; letter-spacing: -.055em; white-space: nowrap; }
-  nav { padding: 4px; background:#141514; gap:4px; box-shadow: inset 0 2px 4px #000,0 1px #fff3;
-    border-radius:5px; margin-left: clamp(5px,3vw,60px); }
-  nav .btn { min-width: clamp(115px, 11vw, 156px); }
-  .edit { margin-left: auto; }
-  .editing .edit, .editing .edit .lamp { --lit: var(--red); }
-  .editing .edit { color: #ff9382; }
-  .recording { display:grid; grid-template-columns: 1fr auto 1fr; gap: 9px;
-    padding: 12px var(--inset); background: #210f0e90; border-bottom: 1px solid #9a4240; }
-  .recording .btn { justify-self: start; }
-  .recording .btn:last-child { justify-self: end; }
-  .recording strong { color: var(--red); font: bold 16px var(--mono); letter-spacing: .14em;
-    text-transform: uppercase; text-shadow: 0 0 10px #f3322b99; }
-  .recording i { display:inline-block; width:10px; height:10px; margin-right:4px;
-    border-radius:50%; background:var(--red); box-shadow:0 0 10px #ff392f; }
-  .editing .panel::after { content:''; position:absolute; pointer-events:none; inset:3px; z-index: 4;
-    border: 1px solid #ea635996; box-shadow: 0 0 10px #ff342843, inset 0 0 10px #ff342826;
-    --mark: linear-gradient(var(--red) 0 0);
-    background: var(--mark) left top, var(--mark) right top, var(--mark) left bottom, var(--mark) right bottom,
-      var(--mark) left top, var(--mark) right top, var(--mark) left bottom, var(--mark) right bottom;
-    background-size: 30px 3px,30px 3px,30px 3px,30px 3px,3px 30px,3px 30px,3px 30px,3px 30px;
-    background-repeat: no-repeat; }
-  main { min-height: 380px; }
-  footer { padding-block: 15px; color: var(--muted); font: 12px var(--mono); border-top: 1px solid #090909; }
-  .sync { gap: 18px; margin-left:auto; }
-  .sync .btn { font-size: 12px; min-height: 32px; }
-  @media(max-width: 780px) {
-    .receiver { width: 100%; padding-inline: 8px; margin:0 auto; border-radius: 0; }
-    header, footer { flex-wrap: wrap; gap: 14px; padding-block: 16px; }
-    header::after,header::before,footer::after,footer::before { display:none; }
-    nav { width:100%; margin:0; order:3; }
-    nav .btn { flex:1; }
-    .brand { gap: 7px; }
-    .brand img { width: 30px; height:30px; }
-    footer, .sync { justify-content:space-between; }
-    .sync { width:100%; margin:0; gap:7px; }
-    .edit, .sync .btn { padding-inline: 8px; font-size:12px; }
-    .recording { grid-template-columns: 1fr 1fr; }
-    .recording strong { grid-row:1; grid-column:1/-1; text-align:center; }
+  .receiver {width:min(1440px,96%);margin:clamp(12px,2.4vh,30px) auto}
+  header,footer,.sync,.brand {display:flex;align-items:center;gap:var(--s5)}
+  header,footer {padding:14px var(--inset);background:var(--timber);box-shadow:var(--join),0 9px 18px #0007;
+    border-radius:4px;position:relative}
+  header {min-height:84px;display:grid;grid-template-columns:1fr auto 1fr}
+  .brand {color:var(--gold);font:italic 600 clamp(21px,2.2vw,32px) Georgia,serif;gap:12px;
+    letter-spacing:-.045em;text-shadow:0 2px 2px #190e06,0 -1px 1px #0f0903;white-space:nowrap;justify-self:start}
+  .brand img {filter:sepia(.7) drop-shadow(0 1px 1px #080501)}
+  .edit {justify-self:end}
+  .editing .edit {--lit:var(--red);color:#ffb4a9}
+  .recording {display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:12px var(--inset);
+    background:var(--metal);box-shadow:var(--bezel);margin:0 6px}
+  .recording .btn {justify-self:start;background:linear-gradient(#814d44,#522c27);color:#ffe0cd}
+  .recording .btn:last-child {justify-self:end}
+  strong {color:#ff7968;font:bold 16px var(--mono);letter-spacing:.14em;text-transform:uppercase;text-shadow:0 0 10px #f3322b99}
+  strong .lamp {--lit:var(--red)}
+  main {min-height:52vh;margin-block:clamp(22px,3.8vh,46px);view-transition-name:furniture}
+  footer {font:12px var(--mono);color:#e0cfad;background-position:center,center 78%;text-shadow:0 1px 1px #110c07}
+  .sync {margin-left:auto}
+  .sync .btn {font-size:12px;min-height:32px}
+  @media(max-width:900px){
+    header {grid-template-columns:1fr auto;gap:10px}
+    nav {grid-row:2;grid-column:1/-1;justify-self:center}
+    footer {flex-wrap:wrap;justify-content:space-between;gap:12px}
+    .sync {width:100%;justify-content:space-between;gap:6px}
+    .brand img {width:32px;height:32px}
+    .edit,.sync .btn {padding-inline:8px;font-size:12px}
+    .recording {grid-template-columns:1fr 1fr;gap:9px}
+    strong {grid-row:1;grid-column:1/-1;text-align:center}
   }
-  @media(max-width:410px) { .brand {font-size:18px;} header {gap:8px;} .edit {font-size:11px;} }
+  @media(max-width:510px) {
+    .brand {gap:6px;font-size:19px}
+    .brand img {width:25px;height:25px}
+    .receiver {width:100%;margin:0}
+    header {padding:12px}
+    .recording .btn {padding:0 9px;font-size:12px}
+    footer {font-size:10px}
+  }
 </style>

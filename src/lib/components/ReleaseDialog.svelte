@@ -30,9 +30,34 @@
   let busy = $state(false);
   let error = $state('');
   let dialog: HTMLDialogElement;
+  let reverse: (() => void) | null = null;
+  function dismiss() {
+    if (busy) return;
+    if (step === 'details' && reverse) reverse();
+    else close();
+  }
 
   onMount(() => {
     dialog.showModal();
+    const source = Array.from(document.querySelectorAll<HTMLElement>('[data-preview]'))
+      .find(el => el.dataset.preview === original?.id);
+    const target = dialog.querySelector<HTMLElement>('[data-cover]');
+    if (source && target && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const start = source.getBoundingClientRect();
+      const end = target.getBoundingClientRect();
+      const delta = 'translate(' + (start.left-end.left) + 'px,' + (start.top-end.top) +
+        'px) scale(' + start.width / end.width + ')';
+      const frames = [{ transform: delta }, { transform:'none' }];
+      const options = { duration:340, easing:'cubic-bezier(.15,.7,.25,1)' };
+      dialog.classList.add('flying');
+      const finish = () => dialog?.classList.remove('flying');
+      target.animate(frames, options).finished.then(finish,finish);
+      reverse = () => {
+        if (!source.isConnected || !target.isConnected) return close();
+        dialog.classList.add('leaving');
+        target.animate(frames, { ...options, direction:'reverse', duration:240 }).finished.then(close,close);
+      };
+    }
     return () => dialog.close();
   });
 
@@ -94,20 +119,20 @@
 
 <dialog bind:this={dialog} class:detail={step === 'details'} class:editing={editing}
   onpointerdown={e => {
-    if (e.target !== dialog || busy || step !== 'details') return;
+    if (e.target !== dialog || busy || step === 'edit' || step === 'create' || step === 'duplicates') return;
     const rect = dialog.getBoundingClientRect();
-    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) close();
-  }} aria-labelledby="modal-heading" oncancel={e => { e.preventDefault(); if (!busy) close(); }}>
+    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) dismiss();
+  }} aria-labelledby="modal-heading" oncancel={e => { e.preventDefault(); dismiss(); }}>
   <div class="top">
     {#if step !== 'details'}<h2 id="modal-heading">{titles[step]}</h2>{/if}
-    <button class="btn square" aria-label="Close dialog" disabled={busy} onclick={close}><Icon name="close" /></button>
+    <button class="sr-only" disabled={busy} onclick={dismiss}>Close dialog</button>
   </div>
   <div class="body" inert={busy}>
     {#if step === 'search'}
       <AlbumSearch {choose} />
     {:else if step === 'details' && original}
-      <ReleaseDetails release={original} />
-    {:else if step === 'cover' && original && editing}
+      <ReleaseDetails release={original} upload={() => change('cover')} />
+    {:else if step === 'cover' && original}
       <CoverUpload id={original.id} bind:busy done={() => change('details')} />
     {:else if step === 'edit' || step === 'create'}
       <ReleaseForm bind:draft {original} {submit} />
@@ -133,7 +158,7 @@
     {/if}
   </div>
   {#if error}<p class="notice" role="alert">{error}</p>{/if}
-  {#if editing && step !== 'search'}
+  {#if (editing && step !== 'search') || step === 'cover'}
     <div class="actions" inert={busy}>
       {#if busy}
         <span role="status">Saving…</span>
@@ -143,8 +168,7 @@
           <button class="btn primary push" onclick={() => original && save({ action: 'restore', original })}>Restore</button>
         {:else}
           <button class="link destructive" onclick={() => change('trash')}><Icon name="trash" /> Move to trash</button>
-          <button class="btn push" onclick={() => change('cover')}>Upload cover</button>
-          <button class="btn" onclick={() => edit()}>Edit</button>
+          <button class="btn push" onclick={() => edit()}>Edit</button>
           {#if original.status === 'Wishlist'}
             <button class="btn primary" onclick={() => edit(true)}>Mark as owned</button>
           {/if}
@@ -174,7 +198,14 @@
 <style>
   dialog { --pad: var(--s6); width: min(94vw, 710px); max-width: 100vw; max-height: 92dvh;
     padding: 0; color: var(--ink); background: var(--metal); border: 1px solid #686863; border-radius: 5px; }
-  dialog::backdrop { background: rgb(2 3 3 / 80%); }
+  dialog::backdrop {background:rgb(2 3 3 / 77%);backdrop-filter:blur(7px);animation:smoke .32s ease}
+  dialog:global(.leaving)::backdrop {animation:smoke .24s reverse both}
+  @keyframes smoke {from {background:transparent;backdrop-filter:blur(0)}}
+  .detail:not(.leaving) {animation:light .3s ease}
+  @keyframes light {from {background-color:transparent;border-color:transparent}}
+  dialog:global(.leaving) {overflow:visible;background:transparent;border-color:transparent}
+  dialog:global(.leaving) :global(*:not(:has([data-cover]),[data-cover],[data-cover] *)) {visibility:hidden}
+  dialog:global(.flying) {overflow:visible}
   dialog.detail { width: min(94vw, 880px); }
   dialog.editing { border-color: #b24940; }
   .detail .top { position:absolute; top:10px; right:6px; background:none; padding:0; border:0; }

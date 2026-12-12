@@ -8,7 +8,8 @@ export const GET: RequestHandler = async ({ url }) => {
     const row = (await library().list()).find(row => row.id === url.searchParams.get('id'));
     if (!row) return new Response(null, { status: 404 });
     const version = (await artwork.versions([row]))[row.id];
-    const bytes = await cover(row, version, url.searchParams.has('large'));
+    const bytes = url.searchParams.has('original') && version.startsWith('local-')
+      ? await artwork.read(row.id) : await cover(row, version, url.searchParams.has('large'));
     if (!bytes) return new Response(null, { status: 404 });
     return new Response(new Uint8Array(bytes), { headers: {
       'Content-Type': 'image/webp',

@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Release } from '../music/release.ts';
   import { browse, choices, type Sort } from '../music/browse.ts';
+  import { searchFor } from '../music/text.ts';
+  import Lever from './Lever.svelte';
   import Shelves from './Shelves.svelte';
   import Icon from './Icon.svelte';
 
@@ -13,18 +15,25 @@
   let query = $state('');
   let genre = $state('');
   let style = $state('');
-  let formats = $state<string[]>([]);
+  let format = $state('');
   const available = $derived(choices(records, 'format'));
-  const hits = $derived(browse(records, { query, genre, style, formats }, sort, reverse));
-  const active = $derived(Boolean(formats.length || genre || style || query));
+  const source = $derived(format || (available.includes('CD') ? 'CD' : available[0] ?? 'CD'));
+  const shelves = $derived(browse(records, { query:'', genre, style, formats:[source] }, sort, reverse));
+  const matches = $derived.by(() => {
+    const queryText = query.trim();
+    if (!queryText) return null;
+    const search = searchFor(queryText);
+    return new Set(shelves.filter(search).map(row => row.id));
+  });
+  const active = $derived(Boolean(genre || style || query));
 </script>
 
 <section class="browser">
   <div class="section-head">
     <h1>{title}</h1>
-    <span class="counter">{hits.length}{active ? ' / ' + records.length : ''} {hits.length === 1 ? 'release' : 'releases'}</span>
+    <span class="counter" aria-live="polite">{matches ? matches.size + ' / ' : ''}{shelves.length} {shelves.length === 1 ? 'release' : 'releases'}</span>
     {#if active}
-      <button class="link push" onclick={() => { formats = []; genre = style = query = ''; }}>Clear filters</button>
+      <button class="link push" onclick={() => { genre = style = query = ''; }}>Clear filters</button>
     {/if}
   </div>
   <div class="controls">
@@ -41,12 +50,12 @@
       </select>
     {/each}
     <div class="group">
-      {#each available as format}
-        <button class="btn" aria-pressed={formats.includes(format)}
-          onclick={() => formats = formats.includes(format) ? formats.filter(v => v !== format) : [...formats, format]}>
-          <i class="lamp"></i>{format}
-        </button>
-      {/each}
+      <Lever options={['CD','Vinyl']} value={source} label="format" change={v => format = v} />
+      {#if available.some(f => f !== 'Vinyl' && f !== 'CD')}
+        <select aria-label="All formats" value={source} onchange={e => format = e.currentTarget.value}>
+          {#each available as f}<option>{f}</option>{/each}
+        </select>
+      {/if}
     </div>
     <div class="group push">
       <select aria-label="Sort by" bind:value={sort}>
@@ -59,19 +68,17 @@
     </div>
   </div>
 </section>
-{#if hits.length}
-  {#each available as format}
-    {@const group = hits.filter(r => (r.format ?? 'Unknown') === format)}
-    {#if group.length}<Shelves records={group} {format} {open} />{/if}
-  {/each}
-{:else}
-  <p class="empty">{records.length ? 'No matching releases. Try removing a filter.' : 'No releases here yet.'}</p>
-{/if}
+{#key source}
+  <Shelves records={shelves} format={source} {open} {matches} />
+{/key}
 
 <style>
-  .browser { padding: var(--inset); border-bottom: 1px solid #070808; }
+  .browser { padding: 18px var(--inset) 20px; background:var(--timber); box-shadow:var(--join); border-radius:4px;
+    margin: 0 0 26px; }
+  h1 { font:italic bold 25px Georgia,serif; color:var(--gold); text-shadow:0 2px 2px #100900 }
+  .group { justify-content:center }
   .controls, .group { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
-  .controls { margin-top: 20px; gap: 12px; }
+  .controls { margin-top: 13px; gap: 12px; }
   .controls > select { width: 15%; }
   .group select { width: auto; }
   .group { gap: 4px; }
@@ -87,7 +94,7 @@
   }
   @media(max-width: 460px) {
     .group { grid-column: 1/-1; margin: 0; flex-wrap: wrap; }
-    .group > * { flex: 1; }
+    .group select { flex: 1; }
     .group .square { flex: none; }
     .group select { max-width: none; }
   }

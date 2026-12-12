@@ -49,6 +49,20 @@ export async function tracklist(row: ReleaseData) {
   return task;
 }
 
+export async function savedTracks(row: ReleaseData) {
+  let group = row.groupId;
+  if (!row.releaseId && !group) {
+    const key = [row.artist, row.title, row.year, row.type];
+    const hit = cachedMatch.parse(JSON.parse(await readFile('.cache/covers/' + digest(JSON.stringify(key)) + '.json', 'utf8')));
+    if (hit.until <= Date.now()) return null;
+    group = hit.groupId;
+  }
+  if (!row.releaseId && !group) return null;
+  const file = '.cache/tracks/' + digest(JSON.stringify([row.releaseId, row.releaseId ? null : group])) + '.json';
+  const hit = JSON.parse(await readFile(file, 'utf8'));
+  return hit.until > Date.now() ? hit.value as Awaited<ReturnType<MetadataProvider['tracks']>> : null;
+}
+
 export async function coverMatch(row: ReleaseData) {
   if (row.groupId) return row.groupId;
   if (!row.artist || !row.title) return null;
