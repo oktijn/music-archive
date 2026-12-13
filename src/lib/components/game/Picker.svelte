@@ -8,7 +8,8 @@
   let opened = $state(false);
   let cursor = $state(-1);
   let list = $state<HTMLDivElement>();
-  const results = $derived(pool.filter(searchFor(query)));
+  const showing = $derived(opened && !guess && Boolean(query.trim()));
+  const results = $derived(query.trim() && !guess ? pool.filter(searchFor(query)) : []);
   const name = (row: Release) => [row.title,row.artist,row.year].filter(Boolean).join(' · ');
   const duplicates = $derived.by(() => {
     const names = new Set<string>(), repeated = new Set<string>();
@@ -43,12 +44,12 @@
 
 <div class="picker">
   <input role="combobox" aria-label="Select an album" autocomplete="off" placeholder="Search title or artist…"
-    aria-autocomplete="list" aria-expanded={opened} aria-controls="albums"
-    aria-activedescendant={opened && cursor >= 0 ? 'album-' + cursor : undefined}
+    aria-autocomplete="list" aria-expanded={showing} aria-controls="albums"
+    aria-activedescendant={showing && cursor >= 0 ? 'album-' + cursor : undefined}
     bind:value={query} oninput={() => {guess = null; cursor = -1; opened = true}}
     onfocus={() => { if (!guess) opened = true; }} onclick={() => opened = true}
     onblur={() => opened = false} onkeydown={keydown} />
-  {#if opened}
+  {#if showing}
     <div role="listbox" id="albums" aria-label="Albums" bind:this={list}>
       {#each results as row,i (row.id)}
         <button type="button" role="option" tabindex="-1" aria-selected={guess?.id === row.id}
@@ -61,7 +62,7 @@
 
 <style>
   .picker {position:relative;min-width:0;flex:1}
-  #albums {position:absolute;z-index:5;bottom:calc(100% + 4px);left:0;width:100%;max-height:min(230px,40vh);
+  #albums {position:absolute;z-index:8;top:calc(100% + 4px);left:0;width:100%;max-height:min(230px,40vh);
     overflow:auto;overscroll-behavior:contain;background:#151917;border:1px solid #676457;box-shadow:0 6px 16px #000b}
   button,p {display:block;width:100%;padding:10px;text-align:left;border-bottom:var(--rule);font-size:14px}
   button:hover,.current {color:var(--amber);background:#383931}

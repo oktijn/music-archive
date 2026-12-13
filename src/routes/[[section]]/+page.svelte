@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import Lever from '#lib/components/Lever.svelte';
-  import { afterNavigate, goto } from '$app/navigation';
+  import Arrows from '#lib/components/room/Arrows.svelte';
+  import Settings from '#lib/components/room/Settings.svelte';
+  import { defaultRoom, visibleRoom, type RoomConfig, type RoomSnapshot } from '#lib/room/configuration.ts';
+  import { afterNavigate } from '$app/navigation';
   import type { PageProps } from './$types';
   import type { Release } from '#lib/music/release.ts';
   import Icon from '#lib/components/Icon.svelte';
@@ -22,6 +24,27 @@
   let trash = $state(false);
   let selected = $state.raw<Release | null | undefined>();
   let generation = 0;
+  let stored = $state.raw<RoomSnapshot>({config:defaultRoom(),revision:''});
+  let configuring = $state(false);
+  let savingRoom = $state(false);
+  let roomError = $state('');
+  const config = $derived(visibleRoom(stored.config,records ?? []));
+
+  async function roomRequest(next?: RoomConfig) {
+    if (savingRoom) return;
+    savingRoom = true;
+    roomError = '';
+    try {
+      const response = await fetch('/api/room',next ? {
+        method:'PUT', headers:{'Content-Type':'application/json','If-Match':stored.revision},body:JSON.stringify(next)
+      } : {});
+      const body = await response.json();
+      if (!response.ok) { roomError = body.message || 'Check room storage.'; return; }
+      stored = body;
+      configuring = false;
+    } catch { roomError = 'Could not reach room storage. Check the server and try again.'; }
+    finally { savingRoom = false; }
+  }
   const trashed = $derived(records?.filter(r => r.deletedAt) ?? []);
 
   async function refresh(force = false) {
@@ -51,8 +74,9 @@
   function saved() { close(); refresh(); }
   function toggle() { editing = !editing; trash = false; }
 
-  afterNavigate(() => { close(); trash = false; });
+  afterNavigate(() => { close(); trash = false; configuring = false; });
   onMount(() => {
+    roomRequest();
     refresh();
     const updateIfDue = () => {
       if (!busy && !document.hidden && Date.now() - (updated?.getTime() ?? 0) >= 30_000) refresh();
@@ -66,15 +90,11 @@
 <svelte:head><title>{trash ? 'Trash' : title} · Music Archive</title></svelte:head>
 
 <div class="receiver" class:editing>
-  <div class="panel">
+  <div class="panel" data-wall={config.wall} data-floor={config.floor}>
     <header>
-      <a class="brand" href="/" onclick={() => trash = false}>
-        <img src="/record.svg" width="42" height="42" alt="" />Music Archive
-      </a>
-      <nav>
-        <Lever options={['Collection','Wishlist']} label="bookcase" value={trash ? '' : title}
-          change={v => { trash = false; goto('/' + v.toLowerCase()); }} />
-      </nav>
+      <div class="brand"><img src="/record.svg" width="42" height="42" alt="" />Music Archive</div>
+      <button class="hardware settings" disabled={!records || !stored.revision || savingRoom}
+        onclick={() => configuring = true}><span>Settings</span></button>
       <button class="btn edit" aria-pressed={editing} onclick={toggle}>
         <i class="lamp"></i>{editing ? 'Exit edit mode' : 'Edit collection'}
       </button>
@@ -90,7 +110,11 @@
       </div>
     {/if}
 
+    {#if !trash}<Arrows section={data.section} />{/if}
     <main>
+      {#if roomError && !configuring}
+        <div role="alert" class="notice">{roomError} <button class="link" onclick={() => roomRequest()}>Reload room</button></div>
+      {/if}
       {#if error}
         <div role="alert" class="notice">{error} {records ? 'Showing the last successful read.' : ''}
           <button class="link" disabled={busy} onclick={() => refresh(true)}>Retry</button>
@@ -101,12 +125,13 @@
       {:else if editing && trash}
         <Trash records={trashed} {open} />
       {:else}
-        <Room section={data.section} {records} {open} refresh={() => refresh(true)} />
+        <Room section={data.section} {records} {open} refresh={() => refresh(true)}
+          {config} busy={savingRoom || !stored.revision} toggle={() => roomRequest({...config,open:!config.open})} />
       {/if}
     </main>
     <footer>
       <span>© 2026 Tijn. All rights reserved.</span>
-      <span>Music Archive v0.4</span>
+      <span>Music Archive v0.5</span>
       <div class="sync">
         <span aria-live="polite">{updated ? 'Last checked ' + updated.toLocaleTimeString('en-GB') : 'Not checked'}</span>
         <button class="btn" disabled={busy} onclick={() => refresh(true)}>
@@ -117,6 +142,10 @@
   </div>
 </div>
 
+{#if configuring && records}
+  <Settings {config} {records} save={roomRequest} error={roomError} busy={savingRoom}
+    close={() => {configuring = false;roomError = ''}} />
+{/if}
 {#if selected !== undefined && records}
   <ReleaseDialog original={selected} {records} {editing} initialStatus={data.section === 'wishlist' ? 'Wishlist' : 'Owned'}
     {close} {saved} />
@@ -124,10 +153,14 @@
 
 <style>
   .receiver {--rail:80px;--base:86px}
-  .panel {background:var(--floor)}
+  .panel {position:relative;isolation:isolate;background:var(--wall);overflow-x:clip}
+  .panel:before {content:'';position:absolute;bottom:0;inset-inline:-50%;height:calc(var(--base) + 240px);
+    transform-origin:bottom;transform:perspective(460px) rotateX(38deg);
+    background:var(--floor);z-index:-1}
+  .settings {justify-self:end}
   header,footer,.sync,.brand {display:flex;align-items:center;gap:var(--s5)}
   header,footer {padding:12px max(3vw,calc((100vw - 1380px)/2));position:relative}
-  header {min-height:var(--rail);background:var(--silver);display:grid;grid-template-columns:1fr auto 1fr;
+  header {min-height:var(--rail);background:var(--silver);display:grid;grid-template-columns:1fr auto auto;
     box-shadow:inset 0 2px 2px #fff9,inset 0 -3px 4px #09090885,0 5px 16px #0008;z-index:2}
   .brand {color:#302f2b;font:italic 600 clamp(21px,2.2vw,32px) Georgia,serif;gap:12px;letter-spacing:-.045em;
     text-shadow:0 1px 1px #fffd;white-space:nowrap;justify-self:start}
@@ -148,9 +181,8 @@
   .sync {margin-left:auto}
   .sync .btn {font-size:12px;min-height:32px}
   @media(max-width:900px){
-    .receiver {--rail:120px;--base:108px}
-    header {grid-template-columns:1fr auto;gap:6px}
-    nav {grid-row:2;grid-column:1/-1;justify-self:center}
+    .receiver {--rail:124px;--base:108px}
+    header {min-height:74px;gap:8px}
     footer {flex-wrap:wrap;justify-content:space-between;gap:12px}
     .sync {width:100%;justify-content:space-between;gap:6px}
     .brand img {width:32px;height:32px}
@@ -161,7 +193,10 @@
   @media(max-width:510px) {
     .brand {gap:6px;font-size:19px}
     .brand img {width:25px;height:25px}
-    header {padding:12px}
+    header {padding:10px;grid-template-columns:1fr 1fr}
+    .brand {grid-column:1/-1;justify-self:center}
+    .edit {justify-self:start}
+    .receiver {--rail:144px}
     .recording .btn {padding:0 9px;font-size:12px}
     footer {font-size:10px}
   }

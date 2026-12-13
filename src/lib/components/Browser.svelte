@@ -46,7 +46,7 @@
         {#each choices(records, isGenre ? 'genres' : 'styles') as choice}<option>{choice}</option>{/each}
       </select>
     {/each}
-    <button class="latch" aria-pressed={grouped} onclick={() => grouped = !grouped}>
+    <button class="hardware latch" aria-pressed={grouped} onclick={() => grouped = !grouped}>
       <span><i class="lamp"></i>Group</span>
     </button>
     <div class="group push">
@@ -54,9 +54,9 @@
         <option value="artist">Artist</option><option value="title">Title</option><option value="year">Release year</option>
         <option value="genres">Genre</option><option value="styles">Style</option>
       </select>
-      <button class="btn square" title={reverse ? 'Descending' : 'Ascending'}
+      <button class="hardware square" title={reverse ? 'Descending' : 'Ascending'}
         aria-label="Reverse sort direction" onclick={() => reverse = !reverse}>
-        <Icon name={reverse ? 'down' : 'up'} />
+        <span><Icon name={reverse ? 'down' : 'up'} /></span>
       </button>
     </div>
   </div>
@@ -64,13 +64,7 @@
 <Shelves records={shelves} groupBy={grouped ? sort : undefined} {open} {matches} />
 
 <style>
-  .latch {background:#100f0e;box-shadow:0 1px 1px #fff5,inset 0 2px 3px #000;border-radius:4px;padding:4px}
-  .latch span {display:flex;align-items:center;gap:6px;min-height:30px;padding:0 10px;
-    font:bold 11px var(--sans);text-transform:uppercase;letter-spacing:.07em;color:#242321;
-    background:var(--silver);border-radius:2px;box-shadow:inset 0 1px #fff9,0 4px #6b6864,0 5px 4px #0009;
-    transform:translateY(-3px);transition:transform .12s,box-shadow .12s}
-  .latch:is(:active,[aria-pressed=true]) span {transform:translateY(1px) scale(.96);
-    box-shadow:inset 0 3px 4px #0008,0 1px #333}
+  .square span {padding:0 5px}
   .browser { width:var(--cabinet);padding: 14px clamp(14px,1.35vw,22px) 16px; background:var(--timber); border-radius:4px;
     margin: 0 0 15px;box-shadow:var(--join),0 7px 9px #0008; }
   h1 { font:italic bold 25px Georgia,serif; color:var(--gold); text-shadow:0 2px 2px #100900 }
@@ -89,7 +83,6 @@
     .group.push {flex-wrap:nowrap}
     .controls > select { width: 100%; }
     .group { flex-wrap: wrap; }
-    .group .btn { padding-inline: 8px; }
     .group select { max-width: 115px; }
   }
   @media(max-width: 460px) {

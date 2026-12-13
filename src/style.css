@@ -13,8 +13,8 @@
   --line-dark: #090a0a;
   --rule: 1px solid var(--line);
   --metal: linear-gradient(112deg, #393a39ee, #232525ef 55%, #2c2e2eef), url('/brush.webp') repeat;
-  --wall:linear-gradient(90deg,#191c1b33,#ffffff04,#1a1c1b30),url('/plaster.svg') repeat,#4a4e4b;
-  --floor:linear-gradient(90deg, #0002, transparent 40%,#0001),url('/concrete.svg') repeat,#53514c;
+  --wall:#fff;
+  --floor:#847e78;
   --wood: url('/walnut.webp') center / cover;
   --gold:#efd6a4;
   --timber:linear-gradient(100deg,#170e0733,#d9bc9133 42%,#1d130d35), var(--wood);
@@ -35,6 +35,12 @@
   --inset:clamp(26px,2.7vw,40px);
   --control:38px;
 }
+[data-wall=white] {--wall:#fff}
+[data-wall=black] {--wall:#1a1b1b}
+[data-wall=brick] {--wall:#8b5140 url('/clay.webp') center top / 896px auto repeat}
+[data-floor=hardwood] {--floor:#4f392b url('/boards.webp') center bottom / 1260px auto repeat}
+[data-floor=carpet] {--floor:#632c3b url('/pile.webp') center bottom / 545px auto repeat}
+[data-floor=concrete] {--floor:#888681 url('/stone.webp') center bottom / 1680px auto repeat}
 * { box-sizing:border-box; }
 body { margin:0; font:15px/1.45 var(--sans); background:var(--wall);overflow-x:clip;
   color:var(--ink); min-height:100vh; display: flow-root; }
@@ -44,6 +50,14 @@ body:has(dialog[open]) { overflow:hidden; }
 a { color:inherit; text-decoration:none; }
 button, input, select, textarea { font:inherit; color:inherit; }
 button { cursor:pointer; padding:0; background:none; border:0; }
+.hardware {background:#100f0e;box-shadow:0 1px 1px #fff5,inset 0 2px 3px #000;border-radius:4px;padding:4px}
+.hardware>span {display:flex;align-items:center;justify-content:center;gap:6px;min-height:30px;min-width:30px;
+  padding:0 10px;font:700 11px var(--sans);text-transform:uppercase;letter-spacing:.07em;color:#242321;
+  text-shadow:0 1px #fff8;background:var(--silver);border-radius:2px;box-shadow:inset 0 1px #fff9,0 4px #6b6864,0 5px 4px #0009;
+  transform:translateY(-3px);transition:transform .12s,box-shadow .12s}
+.hardware:hover:enabled>span {filter:brightness(1.06)}
+.hardware:is(:active,[aria-pressed=true])>span {transform:translateY(1px) scale(.96);
+  box-shadow:inset 0 3px 4px #0008,0 1px #333}
 button:disabled { opacity:.62; cursor:default; }
 :focus-visible { outline:2px solid var(--amber); outline-offset:3px; }
 svg { flex-shrink:0; }

@@ -1,26 +1,34 @@
 <script lang="ts">
   import type { Release } from '../../music/release.ts';
+  import { decoration } from '../../room/catalogue.ts';
+  import type { RoomConfig, Position } from '../../room/configuration.ts';
   import Home from '../Home.svelte';
   import Browser from '../Browser.svelte';
   import Scenery from './Scenery.svelte';
 
-  let { section, records, open, refresh }: {
+  let { section, records, open, refresh, config, toggle, busy }: {
+    config:RoomConfig; toggle:()=>void; busy:boolean;
     section:string; records:Release[]; open:(row:Release)=>void; refresh:()=>Promise<void>
   } = $props();
 
   const index = $derived(['home','collection','wishlist'].indexOf(section));
   const owned = $derived(records.filter(r => !r.deletedAt && r.status === 'Owned'));
   const wishes = $derived(records.filter(r => !r.deletedAt && r.status === 'Wishlist'));
+  function span(slot: Position) {
+    const sizes = [slot.upper, slot.lower].map(p => decoration(p?.id)).map(d => d ? d.scale*d.ratio : 0);
+    return Math.max(.43, ...sizes);
+  }
   let visited = $state(false);
   $effect(() => { if (!index) visited = true; });
 </script>
 
-<div class="room" style:--stop={index}>
+<div class="room" style:--offset={'var(--at-' + index + ')'}
+  style:--span-one={span(config.positions[1])} style:--span-two={span(config.positions[2])}>
   <div class="world">
     <div class="wall"></div>
-    <Scenery />
+    <Scenery {config} {records} {index} {toggle} {busy} />
     {#each ['Home','Collection','Wishlist'] as title,i}
-      <div class="station" class:here={index === i} style:--place={i} inert={index !== i}>
+      <div class="station" class:here={index === i} style:--place={'var(--at-' + i + ')'} inert={index !== i}>
         {#if !i}
           {#if !index || visited}<Home {records} {refresh} awake={!index} />{/if}
         {:else}
@@ -32,19 +40,24 @@
 </div>
 
 <style>
-  .room {--station:min(82vw,1250px);--aisle:max(38vw,calc(100vw - var(--station) + 200px));
-    --step:calc(var(--station) + var(--aisle));--breathing:clamp(24px,4.5vh,66px);
+  .room {--station:min(80vw,1250px);--breathing:clamp(24px,4.5vh,66px);
+    --peek:min(10vw,calc((100vw - var(--station)) / 2 - 30px));--unit:min(24vw,380px);
+    --between:calc(100vw - 2*var(--peek));
+    --at-0:0px;--at-1:calc(var(--between) + var(--unit)*var(--span-one));
+    --at-2:calc(var(--at-1) + var(--between) + var(--unit)*var(--span-two));
+    --gap-0:calc((var(--station) - var(--between))/2);
+    --gap-1:calc(var(--station) - var(--gap-0));
+    --gap-2:calc(var(--gap-1) + var(--at-1));--gap-3:calc(var(--gap-1) + var(--at-2));
     overflow:clip;isolation:isolate;position:relative;padding-top:var(--breathing);padding-bottom:18px}
   .room:before {content:'';position:absolute;inset:auto 0 0;height:56px;
     background:linear-gradient(#151411bd,transparent 70%);box-shadow:0 -4px 0 #22221f,0 -8px 18px #13131177}
   .world {position:relative;width:var(--station);margin-inline:auto;
-    transform:translate3d(calc(-1 * var(--stop) * var(--step)),0,0);
+    transform:translate3d(calc(-1 * var(--offset)),0,0);
     transition:transform .88s cubic-bezier(.36,.07,.17,1)}
-  .wall {position:absolute;z-index:-1;top:calc(-1 * var(--breathing));left:calc(-1 * var(--aisle));
-    right:calc(-2 * var(--step) - var(--aisle));bottom:38px;
-    background:radial-gradient(ellipse at 48% 12%,#f0e2bd24,transparent 59%,#06090a60)
-      center top/var(--step) 100% repeat-x,var(--wall);box-shadow:inset 0 -28px 42px #11140f70}
-  .station {--cabinet:70%;position:absolute;top:0;left:0;transform:translateX(calc(var(--place) * var(--step)));
+  .wall {position:absolute;z-index:-1;top:calc(-1 * var(--breathing));left:-100vw;
+    right:calc(-1 * var(--at-2) - 100vw);bottom:38px;
+    background:var(--wall);box-shadow:inset 0 -28px 55px -30px #13100850,inset 0 -5px 5px -5px #0009}
+  .station {--cabinet:70%;position:absolute;top:0;left:0;transform:translateX(var(--place));
     display:flex;flex-direction:column;width:100%;min-height:calc(100svh - var(--rail) - var(--base) - var(--breathing) - 18px)}
   .station.here {position:relative}
   .station:before {content:'';position:absolute;z-index:-1;bottom:-16px;left:-5%;width:calc(var(--cabinet) + 10%);height:44px;
@@ -52,7 +65,8 @@
   .station:has(:global(.rack)) {--cabinet:100%}
   @media(max-width:980px) {.room{--station:87vw}}
   @media(max-width:780px) {
-    .room {--station:96vw;--aisle:24vw;--breathing:18px}
+    .room {--station:93vw;--peek:76px;--unit:42vw;--breathing:16px}
+    .room:has(:global(.mounted)) .station {padding-top:84px}
     .world {transition-duration:.48s}
     .station {--cabinet:100%}
   }

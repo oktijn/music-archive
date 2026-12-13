@@ -116,6 +116,7 @@
 </section>
 
 <style>
+  .instrument:has(:global([aria-expanded=true])) {z-index:4}
   header,.sources,form {display:flex;flex-wrap:wrap;gap:8px}
   form {margin-block:14px}
   .screen {background:var(--glass);border:4px solid #191a18;box-shadow:var(--bezel);border-radius:4px;
