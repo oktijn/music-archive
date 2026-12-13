@@ -59,7 +59,7 @@
 
 <nav aria-label="Room">
   <select aria-label="Destination" value={index} onchange={e=>{move(Number(e.currentTarget.value));e.currentTarget.blur()}}>
-    {#each stops as stop,i}<option value={i}>{i+1} · {stop}</option>{/each}
+    {#each stops as stop,i}<option value={i}>{stop}</option>{/each}
   </select>
 </nav>
 {#if guide}
@@ -76,5 +76,5 @@
     background:var(--metal);color:var(--gold);font:14px/1.5 var(--sans);border:1px solid #756b57;border-radius:4px;
     box-shadow:0 6px 16px #0005;z-index:10}
   aside button {position:absolute;top:2px;right:2px;width:32px;height:32px;font-size:20px}
-  @media(max-width:550px){select {font-size:12px;min-width:0;padding:0 4px;max-width:107px}}
+  @media(max-width:550px){select {font-size:12px;min-width:0;padding:0 4px;max-width:106px}}
 </style>

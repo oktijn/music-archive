@@ -80,6 +80,8 @@ it('compares settings, re-encodes local portraits and removes them atomically',a
   expect(changed(initial,draft)).toBe(true);
   draft.config.wall='white';
   expect(changed(initial,draft)).toBe(false);
+  draft.profile.displayName='   ';
+  expect(changed(initial,draft)).toBe(false);
   const png=await sharp({create:{width:420,height:240,channels:3,background:'black'}}).png().toBuffer();
   const profile={displayName:'Listener',picture:'data:image/png;base64,'+png.toString('base64')};
   const saved=await store.save(initial.config,initial.revision,profile);

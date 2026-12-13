@@ -28,8 +28,19 @@
   let input:HTMLInputElement;
   const keys = $derived(new Set(values.map(tagKey)));
   const term = $derived(tagKey(query));
-  const options = $derived(term && source ? source.tags.filter(v => tagKey(v).includes(term) && !keys.has(tagKey(v)))
-    .sort((a,b)=>Number(tagKey(b).startsWith(term))-Number(tagKey(a).startsWith(term))) : []);
+  const vocabulary = $derived(source?.tags.map(name=>({name,key:tagKey(name)})) ?? []);
+  const matches = $derived.by(()=>{
+    if (!term) return [];
+    const prefix:string[] = [], other:string[] = [];
+    for (const {key,name} of vocabulary) {
+      if (!key.includes(term) || keys.has(key)) continue;
+      if (key === term) prefix.unshift(name);
+      else if (key.startsWith(term)) prefix.push(name);
+      else other.push(name);
+    }
+    return prefix.concat(other);
+  });
+  const options = $derived(matches.slice(0,40));
   const expanded = $derived(focused && Boolean(term));
 
   async function lookup() {
@@ -59,7 +70,7 @@
     if (event.key === 'Enter') {
       event.preventDefault();
       const exact = options.find(tag=>tagKey(tag) === term);
-      confirm(options[cursor] ?? exact ?? (options.length === 1 ? options[0] : undefined));
+      confirm(options[cursor] ?? exact ?? (!keys.has(term) && options.length === 1 ? options[0] : undefined));
       return;
     }
     if (!options.length || !['ArrowUp','ArrowDown'].includes(event.key)) return;
@@ -96,6 +107,7 @@
         <span>{loading ? 'Checking MusicBrainz…' : failed ? 'Lookup failed. Refocus to retry.' :
           keys.has(term) ? 'Already selected' : 'No verified matches'}</span>
       {/each}
+      {#if options.length < matches.length}<span>Type more to narrow the results.</span>{/if}
       {#if source?.partial}<span>Some MusicBrainz tags are unavailable.</span>{/if}
     </div>
   {/if}

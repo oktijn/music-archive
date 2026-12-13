@@ -17,7 +17,7 @@ const groups = z.object({
 const releases = z.object({
   'release-count': z.int(),
   releases: z.array(z.object({
-    id: z.uuid(), country: z.string().nullish(), date: z.string().nullish(),
+    id: z.uuid(), title:z.string().optional(), country: z.string().nullish(), date: z.string().nullish(),
     disambiguation: z.string().optional(), packaging: z.string().nullish(),
     'cover-art-archive': z.object({front:z.boolean()}).optional(),
     media: z.array(z.object({ format: z.string().nullish(), 'track-count': z.int().nonnegative().optional() })).optional(),
@@ -65,7 +65,8 @@ export function parseEditions(raw: unknown, offset: number) {
     const info = item['label-info'] ?? [];
     const labels = [...new Set(info.flatMap(l => l.label ? [l.label.name] : []))];
     editions.push({
-      variation:item.disambiguation, front:item['cover-art-archive']?.front,
+      variation:[item.disambiguation,item.title?.match(/[(\[]([^\])]+)[\])]\s*$/)?.[1]].filter(Boolean).join(' '),
+      front:item['cover-art-archive']?.front,
       tracks:item.media?.every(m=>m['track-count'] != null) ? item.media.reduce((n,m)=>n+(m['track-count'] ?? 0),0) : undefined,
       releaseId: item.id, editionYear: year(item.date), labels, format: physicalFormat(media),
       description: [item.date, item.country, media, ...labels, info[0]?.['catalog-number'],

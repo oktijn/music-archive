@@ -17,7 +17,7 @@ export interface Preferences {config:RoomConfig;profile:Profile}
 export interface RoomSnapshot extends Preferences { revision: string }
 export function changed(a:Preferences, b:Preferences) {
   return JSON.stringify(a.config) !== JSON.stringify(b.config) ||
-    a.profile.displayName.trim() !== b.profile.displayName || a.profile.picture !== b.profile.picture;
+    a.profile.displayName.trim() !== b.profile.displayName.trim() || a.profile.picture !== b.profile.picture;
 }
 
 export function defaultRoom(): RoomConfig {

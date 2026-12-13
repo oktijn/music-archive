@@ -15,11 +15,12 @@ it('keeps credited artists, missing years and secondary release types', () => {
 it('skips digital-only editions and keeps unknown physical formats unassigned', () => {
   const page = parseEditions({ 'release-count': 10, releases: [
     { id, media: [{ format: 'Digital Media' }] },
-    { id, date: '1997-09', media: [{ format: '12" Vinyl' }] },
+    { id, date: '1997-09', title:'Title (Deluxe Edition)', media: [{ format: '12" Vinyl' }] },
     { id, media: [{ format: null }] }
   ] }, 2);
   expect(page.next).toBe(5);
   expect(page.editions.map(e => e.format)).toEqual(['Vinyl', null]);
+  expect(page.editions[0].variation).toBe('Deluxe Edition');
   expect(page.editions[0].editionYear).toBe(1997);
   expect(() => parseAlbums({})).toThrow();
 });

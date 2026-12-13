@@ -2,7 +2,7 @@
   import { onMount, untrack } from 'svelte';
   import { decoration, decorations, floors, interiorImage, locations, views, walls, type Level } from '../../room/catalogue.ts';
   import Profile from './Profile.svelte';
-  import { hashName } from '../../music/color.ts';
+  import { miniatures } from '../../room/miniatures.ts';
   import { changed, type Preferences, type Profile as Account, compatible, ownedArtwork, type RoomConfig } from '../../room/configuration.ts';
   import type { Release } from '../../music/release.ts';
   import Decoration from './Decoration.svelte';
@@ -12,9 +12,8 @@
     close:()=>void;busy:boolean;error:string;updated?:Date;refreshing:boolean;refresh:()=>void
   } = $props();
 
-  const images = import.meta.glob<string>('/assets/mininterface/*.png',{eager:true,query:'?url',import:'default'});
   const wish = $derived(records.find(r => !r.deletedAt && r.status === 'Wishlist'));
-  const portraits = $derived(['home','shelf1','shelf' + (2 + hashName(wish?.id ?? '') % 8)]);
+  const portraits = $derived(miniatures(wish?.id ?? ''));
   let account = $state(untrack(()=>structuredClone(profile)));
   let tab = $state(0);
   let reading = $state(false);
@@ -84,7 +83,7 @@
           {/each}
         </div>
         {#if i < 3}
-          <img class="mini" src={images['/assets/mininterface/' + portraits[i] + '.png']} alt={names[i]} title={names[i]}/>
+          <img class="mini" src={portraits[i]} alt={names[i]} title={names[i]} width="118" height="138"/>
         {/if}
       {/each}
     </div>

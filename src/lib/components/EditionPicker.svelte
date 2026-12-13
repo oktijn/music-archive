@@ -2,12 +2,13 @@
   import { variations, coverUrl, type Edition, type EditionPage } from '../music/metadata.ts';
   import type { ReleaseData } from '../music/release.ts';
 
-  let {group, draft = $bindable()}: {group:string; draft:ReleaseData} = $props();
+  let {group, draft = $bindable(), editionFormat = $bindable()}: {
+    group:string; draft:ReleaseData; editionFormat:ReleaseData['format']
+  } = $props();
   let items = $state.raw<Edition[]>([]);
   let offset = $state<number | null>(0);
   let error = $state(false);
   let busy = $state(false);
-  let expanded = $state(false);
   const choices = $derived(variations(items,draft.status === 'Owned' ? draft.format : null));
 
   async function load() {
@@ -24,6 +25,8 @@
     finally { busy = false; }
   }
   function select(edition?:Edition) {
+    if (draft.status === 'Wishlist' && edition && edition.format !== draft.format) draft.format = null;
+    editionFormat = edition?.format ?? null;
     draft.releaseId = edition?.releaseId ?? null;
     draft.editionYear = edition?.editionYear ?? null;
     draft.labels = edition?.labels ?? [];
@@ -31,7 +34,7 @@
   }
 </script>
 
-<details bind:open={expanded} ontoggle={() => { if (expanded && offset === 0 && !error) load(); }}>
+<details ontoggle={event => { if (event.currentTarget.open && offset === 0 && !error) load(); }}>
   <summary>{draft.releaseId ? 'Selected edition · ' + (draft.editionYear ?? 'MusicBrainz') : 'Compare album versions (optional)'}</summary>
   <p>Keep the album unless you recognize a specific MusicBrainz edition. One example per variation is shown.</p>
   <div class="versions">
@@ -44,8 +47,8 @@
   </div>
   {#if busy}<p role="status">Checking versions…</p>
   {:else if error}<p>Edition search unavailable. The album can still be saved.</p>
-  {:else if !choices.length}<p>No distinct variations found in the editions checked.</p>{/if}
-  {#if offset !== null && !busy}<button class="link" type="button" onclick={load}>{error ? 'Try again' : 'Check more editions'}</button>{/if}
+  {:else if offset !== 0 && !choices.length}<p>No distinct variations found in the editions checked.</p>{/if}
+  {#if offset !== null && !busy}<button class="link" type="button" onclick={load}>{error ? 'Try again' : offset === 0 ? 'Check editions' : 'Check more editions'}</button>{/if}
 </details>
 
 <style>

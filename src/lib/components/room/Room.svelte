@@ -54,7 +54,7 @@
 
 <div class="room" bind:this={room} style:--offset={'var(--at-' + index + ')'}
   style:--span-one={span(config.positions[1])} style:--span-two={span(config.positions[2])}>
-  <div class="floor"></div>
+  <div class="floor"><div class="boards" class:panning></div></div>
   <div class="world" class:panning ontransitionend={e => { if (e.target === e.currentTarget) panning = false; }}>
     <div class="wall"><div class="plinth"></div></div>
     <Scenery {config} {records} {index} {toggle} {busy} />
@@ -75,6 +75,7 @@
   .room {--toe:18px;--station:min(78vw,1250px);--breathing:clamp(24px,4.5vh,66px);
     --peek:min(13vw,calc((100vw - var(--station)) / 2 - 24px));--unit:min(29vw,460px);
     --contact:clamp(42px,5vw,78px);--landing:calc(var(--toe) + var(--base));
+    --pan:translate3d(calc(-1 * var(--offset)),0,0);
     --between:calc(100vw - 2*var(--peek));
     --at-0:0px;--at-1:calc(var(--between) + var(--unit)*var(--span-one));
     --at-2:calc(var(--at-1) + var(--between) + var(--unit)*var(--span-two));
@@ -82,20 +83,21 @@
     --gap-1:calc(var(--station) - var(--gap-0));
     --gap-2:calc(var(--gap-1) + var(--at-1));--gap-3:calc(var(--gap-1) + var(--at-2));
     overflow:clip;isolation:isolate;position:relative;padding-top:var(--breathing);padding-bottom:var(--landing)}
-  .floor {position:absolute;inset:auto -50% 0;height:calc(var(--base) + 260px);
-    transform-origin:bottom;transform:perspective(460px) rotateX(38deg);
+  .floor {position:absolute;inset:auto -50% 0;height:calc(var(--base) + 280px);overflow:clip;
+    transform-origin:bottom;transform:perspective(460px) rotateX(38deg)}
+  .boards {position:absolute;inset:0 calc(-1 * var(--at-2)) 0 0;transform:var(--pan);
     background:linear-gradient(transparent 65%,#130e091a),var(--floor)}
   .room:after {content:'';position:absolute;inset:auto 0 0;height:24px;
     background:linear-gradient(transparent,#120c0717);pointer-events:none}
   .world {position:relative;width:var(--station);margin-inline:auto;
-    transform:translate3d(calc(-1 * var(--offset)),0,0)}
+    transform:var(--pan)}
   .panning {transition:transform .88s cubic-bezier(.36,.07,.17,1)}
-  .wall {position:absolute;z-index:-1;top:calc(-1 * var(--breathing));left:-100vw;
+  .wall {position:absolute;z-index:-1;top:calc(-100cqh - var(--breathing));left:-100vw;
     right:calc(-1 * var(--at-2) - 100vw);bottom:var(--contact);
-    background:var(--wall);box-shadow:inset 0 -80px 80px -62px #30231238}
-  .wall:before {content:'';position:absolute;inset:0;opacity:var(--wear,.115);background:
-    radial-gradient(ellipse 4% 1.8% at 64% 79%,#5f493e5c,transparent),
-    radial-gradient(ellipse 6% 3% at 36% 61%,#57372544,transparent),
+    background:var(--wall);background-position:center bottom;box-shadow:inset 0 -80px 80px -62px #30231238}
+  .wall:before {content:'';position:absolute;inset:auto 0 0;height:1600px;opacity:var(--wear,.17);mask-image:linear-gradient(to top,#000 0 1300px,transparent 1600px);background:
+    radial-gradient(ellipse 4% 1.8% at 64% calc(100% - 470px),#5f493e5c,transparent),
+    radial-gradient(ellipse 6% 3% at 36% calc(100% - 620px),#57372544,transparent),
     url('/patina.webp') center bottom/100% 1600px no-repeat}
   .plinth {position:absolute;inset:auto 0 0;height:clamp(32px,3vw,53px);background:
     linear-gradient(#fff6,#ffffff10 5%,#0002 8%,#0003 10%,#ffffff12 13%,transparent 23%,#0001 82%,#0005 97%,#000a),var(--trim,#e2e0d9);

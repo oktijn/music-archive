@@ -14,11 +14,12 @@
 
   const isNew = $derived(!original);
   const preview = $derived(original && original.artwork === draft.artwork ? original : draft);
+  let editionFormat = $state<ReleaseData['format']>(untrack(()=>draft.format));
   let labels = $state(untrack(()=>draft.labels.join('; ')));
 
   function setFormat(value:string) {
     draft.format = formats.find(f => f === value) ?? null;
-    if (isNew && draft.releaseId && draft.groupId) {
+    if (isNew && draft.releaseId && draft.groupId && draft.format !== editionFormat) {
       draft.releaseId = null;
       draft.labels = [];
       draft.editionYear = null;
@@ -101,8 +102,10 @@
     {/each}
     {/if}
   </div>
-  {#if isNew && draft.groupId && (draft.status === 'Wishlist' || draft.format)}
-    <EditionPicker group={draft.groupId} bind:draft />
+  {#if isNew && draft.groupId}
+    <div hidden={draft.status === 'Owned' && !draft.format}>
+      <EditionPicker group={draft.groupId} bind:draft bind:editionFormat />
+    </div>
   {/if}
   {#if original}
   <details open>

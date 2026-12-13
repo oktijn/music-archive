@@ -32,7 +32,7 @@
 
 <div class="art">
   {#if src && failed !== src}
-    <img {src} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" onerror={() => failed = src} />
+    <img {src} referrerpolicy="no-referrer" alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" onerror={() => failed = src} />
   {:else}
     <svg viewBox="0 0 100 100" aria-hidden="true">
       <g fill="none" stroke="currentColor">

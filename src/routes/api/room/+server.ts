@@ -1,5 +1,6 @@
 import type { RequestHandler } from './$types';
 import { RoomStore, preferencesSchema, type PreferencesRepository } from '#lib/server/room.ts';
+import { boundedBytes } from '#lib/server/artwork/storage.ts';
 import { library } from '#lib/server/config.ts';
 import { ownedArtwork } from '#lib/room/configuration.ts';
 
@@ -15,8 +16,14 @@ export const GET: RequestHandler = async () => {
 export const PUT: RequestHandler = async ({request,url}) => {
   if (request.headers.get('origin') !== url.origin || request.headers.get('content-type') !== 'application/json')
     return failure(403,'Local requests only.');
-  if (Number(request.headers.get('content-length')) > 3*1024*1024) return failure(413,'Settings too large.');
-  const result = preferencesSchema.safeParse(await request.json().catch(() => null));
+  const limit = 3*1024*1024;
+  if (Number(request.headers.get('content-length')) > limit) return failure(413,'Settings too large.');
+  const body = await boundedBytes(request.body,limit).catch(()=>null);
+  if (!body) return failure(413,'Missing or oversized settings.');
+  let value:unknown;
+  try { value = JSON.parse(body.toString('utf8')); }
+  catch { return failure(400,'Invalid settings.'); }
+  const result = preferencesSchema.safeParse(value);
   if (!result.success) return failure(400,'Check the room decorations and window placement.');
   try {
     const mounts = result.data.config.positions.filter(p => p.upper?.id === 'album');

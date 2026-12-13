@@ -149,7 +149,7 @@
 <style>
   .receiver {height:100dvh;--base:96px}
   .panel {position:relative;isolation:isolate;background:var(--wall);height:100%;display:flex;flex-direction:column}
-  main {min-height:0;flex:1;overflow:auto;overflow-anchor:none;container-type:size}
+  main {min-height:0;flex:1;overflow:auto;scrollbar-gutter:stable;overflow-anchor:none;container-type:size}
   :global(body:has(dialog[open])) main {overflow:hidden}
   .settings {justify-self:end}
   header,.brand {display:flex;align-items:center;gap:var(--s5)}

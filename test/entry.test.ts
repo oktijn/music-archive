@@ -11,6 +11,9 @@ it('requires a format only for owned copies and never infers it for a new wish',
   expect(commandSchema.safeParse({action:'add',data:{...data,status:'Owned'}}).success).toBe(false);
   expect(decide([],{action:'add',data:{...data,format:'CD'}})).toMatchObject({record:{format:null}});
   const before = {...data,id:'a',year:1994,deletedAt:null};
+  const legacy = {...before,format:'CD' as const};
+  expect(decide([legacy],{action:'edit',original:legacy,data:{...data,year:1994,format:'Vinyl'}}))
+    .toMatchObject({record:{format:'CD'}});
   expect(decide([before],{action:'add',convert:before,data:{...data,status:'Owned',format:'Vinyl',year:1995}}))
     .toMatchObject({record:{format:'Vinyl',year:1994,id:'a'}});
 });
