@@ -19,6 +19,11 @@ coverage/
 music-archive-*.json
 credentials/
 .local/
+*.dump
+*.backup
+*.pgpass
+pgdata/
+mail/
 exports/
 backups/
 uploads/

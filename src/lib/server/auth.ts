@@ -1,0 +1,35 @@
+import { betterAuth } from 'better-auth';
+import { pool } from './db.ts';
+import { send } from './mail.ts';
+
+const env=process.env;
+export const origin=env.BETTER_AUTH_URL || 'http://127.0.0.1:5173';
+const google=env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET;
+const spotify=env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET;
+export const providers=[...(google?['google']:[]),...(spotify?['spotify']:[])];
+function oauthProfile() {
+  return {name:'listener_'+crypto.randomUUID().slice(0,10).replace('-',''),image:undefined};
+}
+export function createAuth() {
+  if(!env.DATABASE_URL || !env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length<32) throw Error('Private configuration required');
+  return betterAuth({
+    appName:'Music Archive',database:pool,baseURL:origin,secret:env.BETTER_AUTH_SECRET,
+    trustedOrigins:[origin],logger:{disabled:true},
+    advanced:{useSecureCookies:origin.startsWith('https:'),ipAddress:{disableIpTracking:true},
+      defaultCookieAttributes:{httpOnly:true,sameSite:'lax'}},
+    emailAndPassword:{enabled:true,requireEmailVerification:true,minPasswordLength:12,maxPasswordLength:128,
+      revokeSessionsOnPasswordReset:true,resetPasswordTokenExpiresIn:1800,
+      sendResetPassword:({user,token})=>send({to:user.email,subject:'Reset your Music Archive password',url:origin+'/#reset='+encodeURIComponent(token)})},
+    emailVerification:{sendOnSignUp:true,autoSignInAfterVerification:false,expiresIn:3600,
+      sendVerificationEmail:({user,token})=>send({to:user.email,subject:'Verify your Music Archive email',url:origin+'/#verify='+encodeURIComponent(token)})},
+    user:{deleteUser:{enabled:true}},
+    session:{expiresIn:7*86400,updateAge:86400,freshAge:600},
+    account:{encryptOAuthTokens:true,accountLinking:{enabled:true,disableImplicitLinking:true,allowDifferentEmails:false,allowUnlinkingAll:false}},
+    socialProviders:{
+      ...(google?{google:{clientId:env.GOOGLE_CLIENT_ID!,clientSecret:google,scope:['openid','email','profile'],disableDefaultScope:true,mapProfileToUser:oauthProfile}}:{}),
+      ...(spotify?{spotify:{clientId:env.SPOTIFY_CLIENT_ID!,clientSecret:spotify,scope:['user-read-email'],disableDefaultScope:true,mapProfileToUser:oauthProfile}}:{})
+    }
+  });
+}
+let instance:ReturnType<typeof createAuth>|undefined;
+export const auth=()=>instance??=createAuth();

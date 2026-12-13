@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: archive
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a separate local database password}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:55437:5432"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U postgres -d archive"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  pgdata:
