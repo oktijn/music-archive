@@ -1,11 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { zone, type Listening } from '../music/listening.ts';
+  import { zone, type Listening, type Reading } from '../music/listening.ts';
 
   const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
   const date = new Intl.DateTimeFormat('en-GB',{timeZone:zone,weekday:'short',hour:'2-digit',minute:'2-digit'});
   let data = $state.raw<Listening | null>();
   let error = $state(false);
+  const messages = { rate:'Rate limit reached', unavailable:'Service unavailable',
+    invalid:'Unexpected response data', unexpected:'Unexpected service error' };
   const peak = $derived(Math.max(1,...(data?.days ?? [])));
   const total = (list:number[]) => {
     const mins = Math.round(list.reduce((a,b) => a+b,0)/60000);
@@ -14,31 +16,45 @@
 
   onMount(() => {
     const controller = new AbortController();
+    let loading = false;
     async function refresh() {
-      if (document.hidden) return;
+      if (loading || document.hidden) return;
+      loading = true;
       try {
         const res = await fetch('/api/listening',{signal:controller.signal});
         if (!res.ok) throw new Error();
         data = await res.json();
         error = false;
       } catch {error = true}
+      finally { loading = false; }
     }
     refresh();
-    const timer = setInterval(refresh,300000);
-    const resume = () => { if (!data || Date.now()-data.checkedAt >= 300000) refresh(); };
+    const resume = () => {
+      if (!data || error || Date.now()-data.checkedAt >= (Object.keys(data.issues).length ? 60000 : 300000)) refresh();
+    };
+    const timer = setInterval(resume,60000);
     document.addEventListener('visibilitychange',resume);
     return () => {controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',resume)};
   });
 </script>
 
+{#snippet warning(key: Reading)}
+  {@const issue = data?.issues[key]}
+  {@const time = data?.observed[key]}
+  {#if issue}
+    <p role="status">{messages[issue]}{time ? ' · Last read ' + date.format(time) : ''}</p>
+  {/if}
+{/snippet}
+
 <section class="instrument">
   <header><h2>Listening log</h2><span>Stats.fm · Amsterdam</span></header>
-  {#if error || data?.stale}<p role="status">Listening service limited. Some readings may be cached or unavailable.</p>{/if}
+  {#if error}<p role="status">Cannot refresh the listening log.{data ? ' Showing the last readings.' : ''}</p>{/if}
   {#if data}
     <div class="dials">
       <div class="left">
         <section>
           <h3 class="eyebrow">Listening time</h3>
+          {@render warning('days')}
           {#if data.days}
             <div class="legend"><span>Last week · {total(data.days.slice(0,7))}</span>
               <span>This week so far · {total(data.days.slice(7))}</span></div>
@@ -60,6 +76,7 @@
         </section>
         <section>
           <h3 class="eyebrow">Top genres · This week</h3>
+          {@render warning('genres')}
           {#each data.genres ?? [] as genre}
             <div class="meter"><span>{genre.tag}</span>
               <div><i style:width={genre.ms*100/(data.genres?.[0]?.ms || 1)+'%'}></i></div>
@@ -70,6 +87,7 @@
       </div>
       <section>
         <h3 class="eyebrow">Recently played</h3>
+          {@render warning('recent')}
         {#each data.recent?.slice(0,8) ?? [] as play}
           <div class="play">
             <div class="thumb">{#if play.cover}<img src={play.cover} alt="" loading="lazy" referrerpolicy="no-referrer"
@@ -89,6 +107,7 @@
   .dials section {min-width:0;background:var(--glass);padding:18px;border:4px solid #191a18;
     border-radius:4px;box-shadow:var(--bezel)}
   h3 {color:var(--gold);margin-bottom:13px}
+  p[role=status]{color:var(--amber);font:13px var(--mono);margin-bottom:10px}
   .legend,.chart,.meter,time {font:12px var(--mono);color:var(--muted)}
   .legend {display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
   .legend span:first-child {color:#b4d7cb}

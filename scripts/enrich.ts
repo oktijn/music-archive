@@ -1,15 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { fields, incomplete, missing } from '../src/lib/music/completion.ts';
+import { incomplete } from '../src/lib/music/completion.ts';
 import { SheetsRepository } from '../src/lib/server/sheets/repository.ts';
 import { ArtworkStorage } from '../src/lib/server/artwork/storage.ts';
 import { exclusive } from '../src/lib/server/coordination.ts';
 import { digest, writeAtomic } from '../src/lib/server/cache.ts';
 import { lookup } from '../src/lib/server/enrichment/lookup.ts';
-import { commitBatch, delay, type Candidate } from '../src/lib/server/enrichment/plan.ts';
+import { actionable, commitBatch, delay, type Candidate } from '../src/lib/server/enrichment/plan.ts';
 
 const { values } = parseArgs({ options: {
-  'dry-run': { type: 'boolean' }, apply: { type: 'boolean' }, limit: { type: 'string', default: '12' }
+  'retry-transient': { type: 'boolean' }, 'dry-run': { type: 'boolean' }, apply: { type: 'boolean' }, limit: { type: 'string', default: '12' }
 } });
 const limit = Number(values.limit);
 const apply = values.apply && !values['dry-run'];
@@ -27,36 +27,43 @@ async function run() {
     throw error;
   }));
   let checked = 0, proposed = 0, written = 0, unresolved = 0, skipped = 0;
-  const batch: Candidate[] = [];
-  async function flush() {
-    if (!apply) return;
-    if (batch.length) written += await commitBatch(db, batch.splice(0));
-    await writeAtomic(path, JSON.stringify(history));
-  }
-  console.log(apply ? 'Apply' : 'Dry run', 'incomplete releases', rows.length);
-  for (const row of rows) {
-    if (checked >= limit) break;
+  const discogs = Boolean(process.env.DISCOGS_DATA_DIR);
+  const fingerprint = (row: Candidate['original'], local: boolean) => digest(JSON.stringify([row,local,discogs]));
+  const queue = rows.flatMap(row => {
     const local = versions[row.id].startsWith('local-');
-    const pending = fields.filter(f => missing(row, f) && !(f === 'artwork' && local));
-    if (!pending.length) continue;
+    const pending = actionable(row, local, discogs);
+    if (!pending.length) return [];
     const key = digest(row.id);
-    const fingerprint = digest(JSON.stringify([row,local,Boolean(process.env.DISCOGS_DATA_DIR)]));
     const previous = history[key];
-    const same = previous?.fingerprint === fingerprint;
-    if (same && previous.retry > Date.now()) { skipped++; continue; }
-    const { patch, issues } = await lookup(row, local);
-    const found = Object.keys(patch);
-    const left = pending.filter(f => !found.includes(f));
-    if (found.length) batch.push({ original: row, patch });
-    checked++;
-    proposed += found.length;
-    unresolved += left.length;
-    const attempts = same ? previous.attempts + 1 : 1;
-    history[key] = { fingerprint, attempts, tried: Date.now(), retry: Date.now() + delay(attempts), issues, found };
-    console.log(key.slice(0,8), row.status, 'found', found.join(',') || '-', 'unresolved', left.join(',') || '-', issues.join(','));
-    if (checked % 5 === 0) await flush();
+    const same = previous?.fingerprint === fingerprint(row, local);
+    const retryTransient = values['retry-transient'] && previous?.tried < Date.now() - 120_000
+      && previous.issues.some(issue => ['MusicBrainz HTTP 503','MusicBrainz HTTP 429','cooldown','musicbrainz','statsfm'].includes(issue));
+    if (same && !retryTransient && previous.retry > Date.now()) { skipped++; return []; }
+    return [{ row, local, pending, key, attempts: same ? previous.attempts + 1 : 1 }];
+  }).slice(0, limit);
+  console.log(apply ? 'Apply' : 'Dry run', 'eligible releases', queue.length);
+  // Overlap slow image transfers. Provider start times still share the web server's rate limiter.
+  for (let i = 0; i < queue.length; i += 4) {
+    const batch: Candidate[] = [];
+    const results = await Promise.all(queue.slice(i, i + 4).map(async job =>
+      ({ ...job, ...await lookup(job.row, job.local) })));
+    for (const { row, local, key, pending, attempts, patch, issues } of results) {
+      const found = Object.keys(patch);
+      const left = pending.filter(f => !found.includes(f));
+      if (found.length) batch.push({ original: row, patch });
+      checked++;
+      proposed += found.length;
+      unresolved += left.length;
+      history[key] = { fingerprint: fingerprint({ ...row, ...patch }, local), attempts,
+        tried: Date.now(), retry: Date.now() + delay(attempts), issues, found };
+      console.log(key.slice(0,8), row.status, 'found', found.join(',') || '-', 'unresolved', left.join(',') || '-', issues.join(','));
+    }
+    if (apply) {
+      if (batch.length) written += await commitBatch(db, batch);
+      await writeAtomic(path, JSON.stringify(history));
+      console.log('Verified fields so far', written);
+    }
   }
-  await flush();
   console.log({ checked, skipped, proposed, written, unresolved, dryRun: !apply });
 }
 

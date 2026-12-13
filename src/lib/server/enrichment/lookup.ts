@@ -67,7 +67,11 @@ export async function lookup(row: Release, localCover: boolean) {
         }
       } else issues.push('identity');
     } else issues.push('no-match');
-  } catch { issues.push('musicbrainz'); }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    issues.push(/^MusicBrainz HTTP \d{3}$/.test(message) ? message :
+      message === 'Provider cooling down' ? 'cooldown' : 'musicbrainz');
+  }
   if (user && !row.genres.length && !result.genres?.length) {
     result.genres = await albumGenres(user, row).catch(() => { issues.push('statsfm'); return []; });
   }

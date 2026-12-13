@@ -23,7 +23,7 @@ async function reserve(background: boolean) {
 async function request(url: string, contact: string, background: boolean, retries = 1): Promise<unknown> {
   await reserve(background);
   const response = await fetch(url, {
-    headers: { 'User-Agent': `MusicArchive/0.3 (${contact})`, Accept: 'application/json' },
+    headers: { 'User-Agent': `MusicArchive/0.4 (${contact})`, Accept: 'application/json' },
     signal: AbortSignal.timeout(12_000)
   });
   if (response.ok) return response.json();
@@ -33,7 +33,7 @@ async function request(url: string, contact: string, background: boolean, retrie
     await reserveSlot('musicbrainz', Math.max(delay, 1100), true);
     if (retries && delay <= 2000) return request(url, contact, background, retries - 1);
   }
-  throw new Error('MusicBrainz unavailable');
+  throw new Error('MusicBrainz HTTP ' + response.status);
 }
 
 export function musicBrainzRequest(url: string, contact: string, background: boolean) {

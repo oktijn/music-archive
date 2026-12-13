@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
-import { weeks, zone, type Listening } from '../../music/listening.ts';
+import { weeks, zone, type Listening, type Issue, type Reading } from '../../music/listening.ts';
 import { normalize, type Release } from '../../music/release.ts';
 import { digest, writeAtomic } from '../cache.ts';
 import { reserveSlot } from '../coordination.ts';
@@ -21,12 +21,26 @@ export function recent(raw: unknown) {
   }));
 }
 
-export function daily(raw: unknown, now: number) {
+class WindowMismatch extends Error {}
+class ProviderFailure extends Error {
+  issue: Issue;
+  constructor(issue: Issue) { super(issue); this.issue = issue; }
+}
+
+export function failure(error: unknown): Issue {
+  if (error instanceof ProviderFailure) return error.issue;
+  if (error instanceof z.ZodError || error instanceof WindowMismatch || error instanceof SyntaxError) return 'invalid';
+  if (error instanceof Error && error.message === 'Provider cooling down') return 'rate';
+  return 'unexpected';
+}
+
+export function daily(raw: unknown, now: number, currentDay?: number) {
   const data = z.object({ items: z.object({ days: z.record(z.string(), z.object({ durationMs: ms })) }) }).parse(raw);
   const { dates, today } = weeks(now);
   const byTime = new Map(Object.entries(data.items.days).map(([key, day]) => [Date.parse(key), day.durationMs]));
   const expected = dates.slice(0, today + 8);
-  if (expected.length !== byTime.size || expected.some(d => !byTime.has(d))) throw new Error('Unexpected date window');
+  if (currentDay !== undefined && !byTime.has(expected.at(-1)!)) byTime.set(expected.at(-1)!, currentDay);
+  if (expected.length !== byTime.size || expected.some(d => !byTime.has(d))) throw new WindowMismatch();
   return expected.map(d => byTime.get(d)!);
 }
 
@@ -40,15 +54,31 @@ async function get(path: string): Promise<unknown> {
   await reserveSlot('statsfm', 1300);
   const response = await fetch('https://api.stats.fm/api/v1/' + path, {
     signal: AbortSignal.timeout(9000), headers: { Accept: 'application/json' }, redirect: 'error'
-  });
+  }).catch(() => { throw new ProviderFailure('unavailable'); });
   if (response.status === 429) {
-    await reserveSlot('statsfm', (Number(response.headers.get('retry-after')) || 300) * 1000, true);
+    const retry = response.headers.get('retry-after') || '';
+    const delay = Number(retry) * 1000 || Date.parse(retry) - Date.now() || 300_000;
+    await reserveSlot('statsfm', Math.max(1300, delay), true);
+    throw new ProviderFailure('rate');
   }
-  if (!response.ok) throw new Error('Listening service unavailable');
+  if (!response.ok) throw new ProviderFailure(response.status >= 500 || response.status === 404 ? 'unavailable' : 'unexpected');
   return response.json();
 }
 
-function file(user: string) { return '.cache/listening/' + digest(user) + '.json'; }
+// Never assume a missing bucket means silence. Check just the partial day if omitted.
+export async function activity(raw: unknown, now: number, todayStats: () => Promise<unknown>) {
+  try { return daily(raw, now); }
+  catch (error) {
+    if (!(error instanceof WindowMismatch)) throw error;
+    const { dates, today } = weeks(now);
+    daily(raw, now, 0); // Confirm the only missing key is today before making another request.
+    const extra = z.object({ items: z.object({ durationMs: ms }) }).parse(await todayStats());
+    if (extra.items.durationMs > now - dates[today + 7] + 3_600_000) throw error;
+    return daily(raw, now, extra.items.durationMs);
+  }
+}
+
+function file(user: string) { return '.cache/listening/v2-' + digest(user) + '.json'; }
 async function saved(user: string): Promise<Listening | null> {
   try { return JSON.parse(await readFile(file(user), 'utf8')); }
   catch { return null; }
@@ -68,21 +98,33 @@ async function refresh(user: string): Promise<Listening> {
   const { dates, today, start } = weeks(now);
   const old = await saved(user);
   const same = old?.start === start && old.today === today;
-  if (same && now - old.checkedAt < 300_000) return old;
+  if (same && now - old.checkedAt < (Object.keys(old.issues).length ? 60_000 : 300_000)) return old;
   const base = 'users/' + encodeURIComponent(user) + '/';
   const query = (after: number) => '?after=' + after + '&before=' + now;
-  const [days, genres, plays] = await Promise.allSettled([
-    get(base + 'streams/stats/per-day' + query(dates[0]) + '&timeZone=' + encodeURIComponent(zone)).then(raw => daily(raw, now)),
-    get(base + 'top/genres' + query(start)).then(ranked),
-    get(base + 'streams/recent').then(recent)
+  const issues: Listening['issues'] = {};
+  const observed: Listening['observed'] = { ...old?.observed };
+  async function reading<K extends Reading>(key: K, load: () => Promise<NonNullable<Listening[K]>>) {
+    const cached = same || key === 'recent' ? old?.[key] : null;
+    if (cached && now - (observed[key] ?? 0) < 300_000) return cached;
+    try {
+      const value = await load();
+      observed[key] = now;
+      return value;
+    } catch (error) {
+      issues[key] = failure(error);
+      console.warn('Stats.fm', key, issues[key]);
+      if (!cached) delete observed[key];
+      return cached ?? null;
+    }
+  }
+  const [days, genres, plays] = await Promise.all([
+    reading('days', async () => activity(
+      await get(base + 'streams/stats/per-day' + query(dates[0]) + '&timeZone=' + encodeURIComponent(zone)),
+      now, () => get(base + 'streams/stats' + query(dates[today + 7])))),
+    reading('genres', () => get(base + 'top/genres' + query(start)).then(ranked)),
+    reading('recent', () => get(base + 'streams/recent').then(recent))
   ]);
-  const result: Listening = {
-    start, today, checkedAt: now,
-    days: days.status === 'fulfilled' ? days.value : same ? old.days : null,
-    genres: genres.status === 'fulfilled' ? genres.value : same ? old.genres : null,
-    recent: plays.status === 'fulfilled' ? plays.value : old?.recent ?? null,
-    stale: [days, genres, plays].some(value => value.status === 'rejected')
-  };
+  const result: Listening = { start, today, checkedAt: now, days, genres, recent: plays, issues, observed };
   await writeAtomic(file(user), JSON.stringify(result)).catch(() => {});
   return result;
 }
@@ -91,7 +133,7 @@ async function refresh(user: string): Promise<Listening> {
 const cataloguePlays = new Map<string, { until: number; data: Promise<ReturnType<typeof recent>> }>();
 async function forMatching(user: string) {
   const cached = await saved(user);
-  if (cached?.recent && cached.checkedAt > Date.now() - 3_600_000) return cached.recent;
+  if (cached?.recent && (cached.observed.recent ?? 0) > Date.now() - 3_600_000) return cached.recent;
   const existing = cataloguePlays.get(user);
   if (existing && existing.until > Date.now()) return existing.data;
   const data = get('users/' + encodeURIComponent(user) + '/streams/recent').then(recent);

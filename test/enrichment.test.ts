@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { blankRelease, type Release } from '../src/lib/music/release.ts';
 import { incomplete } from '../src/lib/music/completion.ts';
-import { classify, commitBatch, delay, plan, recheck } from '../src/lib/server/enrichment/plan.ts';
+import { actionable, classify, commitBatch, delay, plan, recheck } from '../src/lib/server/enrichment/plan.ts';
 import { decide } from '../src/lib/server/library.ts';
 import { commandSchema } from '../src/lib/server/validation.ts';
 
@@ -43,4 +43,10 @@ it('checks the changed cells after committing and detects failed readback', asyn
   await expect(commitBatch({
     change: async decide => { decide([row]); }, read: async () => [row]
   }, batch)).rejects.toThrow('Verification');
+});
+
+it('does not spend requests on edition-only gaps without a source or on local covers', () => {
+  const item = { ...row, styles:['Rock'], type:'Album' as const, year:2000, groupId:'known' };
+  expect(actionable(item,true,false)).toEqual([]);
+  expect(actionable({...item,releaseId:'edition'},false,false)).toEqual(['labels','artwork']);
 });

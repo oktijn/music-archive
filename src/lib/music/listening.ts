@@ -3,6 +3,8 @@ export interface Listen {
   title: string; artist: string; time: string; cover: string | null;
   albumId: number | null; album: string | null; trackId: number;
 }
+export type Reading = 'days' | 'genres' | 'recent';
+export type Issue = 'rate' | 'unavailable' | 'invalid' | 'unexpected';
 export interface Listening {
   checkedAt: number;
   start: number;
@@ -10,7 +12,8 @@ export interface Listening {
   days: number[] | null;
   genres: { tag: string; ms: number }[] | null;
   recent: Listen[] | null;
-  stale: boolean;
+  issues: Partial<Record<Reading, Issue>>;
+  observed: Partial<Record<Reading, number>>;
 }
 
 const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' });

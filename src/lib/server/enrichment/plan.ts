@@ -16,6 +16,12 @@ const styles = new Set([
   'shoegaze','synth-pop','synthpop','trip hop','alternative hip hop','stoner rock','industrial rock'
 ]);
 
+export function actionable(row: Release, localCover: boolean, discogs: boolean) {
+  return fields.filter(key => missing(row, key)
+    && (key !== 'artwork' || !localCover)
+    && (key !== 'labels' || Boolean(row.releaseId || (row.discogsId && discogs))));
+}
+
 export function classify(tags: string[]) {
   const unique = [...new Set(tags.filter(Boolean))];
   return { genres: unique.filter(tag => !styles.has(tag.toLowerCase())).slice(0,6),
