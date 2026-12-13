@@ -7,6 +7,9 @@
     "#lib/*": "./src/lib/*"
   },
   "scripts": {
+    "interior": "node scripts/interior.ts",
+    "predev": "npm run interior",
+    "prebuild": "npm run interior",
     "dev": "vite dev --host localhost",
     "build": "vite build",
     "preview": "vite preview --host localhost",
