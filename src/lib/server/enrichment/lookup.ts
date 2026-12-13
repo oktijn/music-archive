@@ -35,9 +35,8 @@ async function knownGroup(row: Release) {
   return (await brainz.identify([row]))[0];
 }
 
-export async function lookup(row: Release, localCover: boolean) {
+export async function lookup(row: Release, localCover: boolean,user?:string|null) {
   const result: Proposal = {};
-  const user = process.env.STATSFM_USERNAME;
   const directory = process.env.DISCOGS_DATA_DIR;
   const issues: string[] = [];
   if (!normalize(row.artist) || !normalize(row.title)) return { patch: {}, issues: ['identity'] };

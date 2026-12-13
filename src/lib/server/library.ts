@@ -20,7 +20,7 @@ export type Change =
 
 export interface MusicRepository {
   read(): Promise<Release[]>;
-  // Run the decision against fresh records, serializing local writers.
+  // Decide inside a transaction, serialized by owner.
   change(decide: (records: Release[]) => Change[]): Promise<void>;
 }
 

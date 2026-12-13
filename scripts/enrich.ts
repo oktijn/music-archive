@@ -1,11 +1,10 @@
-import { readFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { incomplete } from '../src/lib/music/completion.ts';
-import { SheetsRepository } from '../src/lib/server/sheets/repository.ts';
-import { ArtworkStorage } from '../src/lib/server/artwork/storage.ts';
+import { pool } from '../src/lib/server/db.ts';
+import { PostgresRepository } from '../src/lib/server/postgres.ts';
 import { exclusive } from '../src/lib/server/coordination.ts';
-import { digest, writeAtomic } from '../src/lib/server/cache.ts';
+import { digest } from '../src/lib/server/cache.ts';
 import { lookup } from '../src/lib/server/enrichment/lookup.ts';
 import { actionable, commitBatch, delay, type Candidate } from '../src/lib/server/enrichment/plan.ts';
 
@@ -15,7 +14,6 @@ const { values } = parseArgs({ options: {
 } });
 const limit = Number(values.limit);
 const apply = values.apply && !values['dry-run'];
-const path = '.local/enrichment.json';
 type History = Record<string, { fingerprint: string; attempts: number; tried: number; retry: number; issues: string[]; found: string[] }>;
 
 const stop = new AbortController();
@@ -26,20 +24,26 @@ if (values.watch) {
 }
 
 async function run() {
-  const key = process.env.GOOGLE_APPLICATION_CREDENTIALS, id = process.env.GOOGLE_SHEETS_ID;
-  if (!key || !id || !Number.isSafeInteger(limit) || limit < 1) throw new Error('Configuration');
-  const db = new SheetsRepository(key, id);
-  const rows = incomplete(await db.read());
-  const versions = await new ArtworkStorage(process.env.ARTWORK_DIR || '.local/artwork').versions(rows);
-  const history: History = JSON.parse(await readFile(path, 'utf8').catch(error => {
-    if (error.code === 'ENOENT') return '{}';
-    throw error;
-  }));
+  if(!process.env.DATABASE_URL || !Number.isSafeInteger(limit)||limit<1) throw Error('Configuration');
+  const accounts=(await pool.query('select id,stats_user from profiles order by id')).rows;
+  let left=limit;
+  for(const status of ['Owned','Wishlist']) for(const account of accounts){
+    if(left<=0 || stop.signal.aborted) return;
+    left-=await processLibrary(account.id,account.stats_user,status,left);
+  }
+}
+async function processLibrary(owner:string,user:string|null,status:string,remaining:number) {
+  const db=new PostgresRepository(owner);
+  const rows=incomplete(await db.read()).filter(row=>row.status===status);
+  if(!rows.length) return 0;
+  const state=(await pool.query('select id,cover_version,enrichment from entries where owner=$1',[owner])).rows;
+  const versions=new Map(state.map(r=>[r.id,r.cover_version]));
+  const history:History=Object.fromEntries(state.filter(r=>r.enrichment).map(r=>[digest(r.id),r.enrichment]));
   let checked = 0, proposed = 0, written = 0, unresolved = 0, skipped = 0;
   const discogs = Boolean(process.env.DISCOGS_DATA_DIR);
   const fingerprint = (row: Candidate['original'], local: boolean) => digest(JSON.stringify([row,local,discogs]));
   const queue = rows.flatMap(row => {
-    const local = versions[row.id].startsWith('local-');
+    const local = Boolean(versions.get(row.id));
     const pending = actionable(row, local, discogs);
     if (!pending.length) return [];
     const key = digest(row.id);
@@ -49,13 +53,13 @@ async function run() {
       && previous.issues.some(issue => ['MusicBrainz HTTP 503','MusicBrainz HTTP 429','cooldown','musicbrainz','statsfm'].includes(issue));
     if (same && !retryTransient && previous.retry > Date.now()) { skipped++; return []; }
     return [{ row, local, pending, key, attempts: same ? previous.attempts + 1 : 1 }];
-  }).slice(0, limit);
+  }).slice(0, remaining);
   console.log(apply ? 'Apply' : 'Dry run', 'eligible releases', queue.length);
   // Overlap slow image transfers. Provider start times still share the web server's rate limiter.
   for (let i = 0; i < queue.length && !stop.signal.aborted; i += 4) {
     const batch: Candidate[] = [];
     const results = await Promise.all(queue.slice(i, i + 4).map(async job =>
-      ({ ...job, ...await lookup(job.row, job.local) })));
+      ({ ...job, ...await lookup(job.row, job.local,user) })));
     for (const { row, local, key, pending, attempts, patch, issues } of results) {
       const found = Object.keys(patch);
       const left = pending.filter(f => !found.includes(f));
@@ -69,11 +73,13 @@ async function run() {
     }
     if (apply) {
       if (batch.length) written += await commitBatch(db, batch);
-      await writeAtomic(path, JSON.stringify(history));
+      for(const {row,key} of queue.slice(i,i+4)) await pool.query(
+        'update entries set enrichment=$1 where id=$2 and owner=$3',[history[key],row.id,owner]);
       console.log('Verified fields so far', written);
     }
   }
-  console.log({ checked, skipped, proposed, written, unresolved, dryRun: !apply });
+  if(checked || skipped) console.log({ checked, skipped, proposed, written, unresolved, dryRun: !apply });
+  return checked;
 }
 
 try {
@@ -88,6 +94,6 @@ try {
 }
 catch (error) {
   console.error(error instanceof Error && error.message.startsWith('Already running:') ? error.message :
-    'Enrichment stopped. Check configuration, locks and Sheets access. Re-read the library before retrying.');
+    'Enrichment stopped. Check configuration, locks and PostgreSQL access. Re-read the library before retrying.');
   process.exitCode = 1;
-}
+} finally {await pool.end()}

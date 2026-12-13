@@ -36,6 +36,11 @@ export async function boundedBytes(stream: ReadableStream<Uint8Array> | null, ma
   return Buffer.concat(chunks);
 }
 
+export function imageVersion(row:Release) {
+  const identity = [row.artwork, row.releaseId, row.groupId, row.artist, row.title, row.year, row.type];
+  return digest(JSON.stringify(identity)).slice(0,24);
+}
+
 export class ArtworkStorage {
   private root: string;
   constructor(root: string) { this.root = root; }
@@ -55,8 +60,7 @@ export class ArtworkStorage {
         const file = await stat(this.path(row.id));
         versions[row.id] = 'local-' + file.mtimeMs + '-' + file.size;
       } else {
-        const identity = [row.artwork, row.releaseId, row.groupId, row.artist, row.title, row.year, row.type];
-        versions[row.id] = digest(JSON.stringify(identity)).slice(0, 24);
+        versions[row.id] = imageVersion(row);
       }
     }));
     return versions;

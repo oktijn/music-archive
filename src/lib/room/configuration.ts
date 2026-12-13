@@ -4,6 +4,7 @@ import type { Release } from '../music/release.ts';
 export type Placement = { id: string; releaseId?: string };
 export type Position = Record<Level, Placement | null>;
 export interface RoomConfig {
+  trim?: import('./modules.ts').Trim;
   version: 1;
   wall: keyof typeof walls;
   floor: keyof typeof floors;

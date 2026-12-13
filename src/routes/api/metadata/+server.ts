@@ -1,5 +1,6 @@
 import type { RequestHandler } from './$types';
 import { z } from 'zod';
+import { requireUser } from '#lib/server/access.ts';
 import { provider } from '#lib/server/metadata/index.ts';
 
 const querySchema = z.union([
@@ -8,7 +9,8 @@ const querySchema = z.union([
   z.strictObject({ group: z.uuid(), offset: z.coerce.number().int().min(0).max(10000).default(0) })
 ]);
 
-export const GET: RequestHandler = async ({ url }) => {
+export const GET: RequestHandler = async ({url,request})=>{
+  await requireUser(request);
   const query = querySchema.safeParse(Object.fromEntries(url.searchParams));
   if (!query.success) return Response.json({ message: 'Invalid metadata query.' }, { status: 400 });
   try {

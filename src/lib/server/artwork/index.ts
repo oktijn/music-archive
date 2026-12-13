@@ -1,13 +1,36 @@
 import { readFile } from 'node:fs/promises';
-import { ARTWORK_DIR } from '$app/env/private';
+import { pool } from '../db.ts';
+import { imageVersion } from './storage.ts';
 import { digest, writeAtomic } from '../cache.ts';
 import { coverMatch } from '../metadata/index.ts';
 import { coverUrl } from '../../music/metadata.ts';
 import type { Release } from '../../music/release.ts';
-import { ArtworkStorage, encode } from './storage.ts';
+import { encode } from './storage.ts';
 import { download, trustedSource } from './fetch.ts';
 
-export const artwork = new ArtworkStorage(ARTWORK_DIR || '.local/artwork');
+export async function versions(owner:string,records:Release[]) {
+  const {rows}=await pool.query('select id,cover_version from entries where owner=$1 and cover_version is not null',[owner]);
+  const local=new Map(rows.map(row=>[row.id,row.cover_version]));
+  return Object.fromEntries(records.map(row=>[row.id,local.get(row.id)??imageVersion(row)]));
+}
+
+export const artwork={
+  async read(id:string,version:string):Promise<Buffer>{
+    const row=(await pool.query('select cover from entries where id=$1 and cover_version=$2',[id,version])).rows[0];
+    if(!row?.cover) throw Error('Cover changed');
+    return row.cover;
+  },
+  async upload(owner:string,id:string,version:string,input:Buffer){
+    const data=await encode(input,3000);
+    const next='local-'+crypto.randomUUID();
+    const result=await pool.query(`update entries set cover=$1,cover_version=$2 where id=$3 and owner=$4
+      and deleted_at is null and cover_version is not distinct from $5`,
+      [data,next,id,owner,version.startsWith('local-')?version:null]);
+    return result.rowCount?next:null;
+  }
+};
+const misses=new Map<string,number>();
+export const missing=(id:string,v:string)=>(misses.get(imageFile(id,v,false))??0)>Date.now();
 const pending = new Map<string, Promise<Buffer | null>>();
 
 function imageFile(id: string, version: string, large: boolean) {
@@ -20,7 +43,6 @@ async function resolve(row: Release, version: string, large: boolean) {
     const full = await readFile(imageFile(row.id, version, true)).catch(() => null);
     if (full) return encode(full, size);
   }
-  if (version.startsWith('local-')) return encode(await artwork.read(row.id), size);
   const candidates = new Set<string>();
   if (row.artwork && trustedSource(new URL(row.artwork))) candidates.add(row.artwork);
   if (row.releaseId) candidates.add('https://coverartarchive.org/release/' + row.releaseId + '/front');
@@ -41,13 +63,19 @@ async function resolve(row: Release, version: string, large: boolean) {
 }
 
 export async function cover(row: Release, version: string, large: boolean) {
+  if(version.startsWith('local-')) return encode(await artwork.read(row.id,version),large?1200:250);
   const file = imageFile(row.id, version, large);
+  if((misses.get(file)??0)>Date.now()) return null;
   const hit = await readFile(file).catch(() => null);
   if (hit) return hit;
   const running = pending.get(file);
   if (running) return running;
   const task = resolve(row, version, large).then(async bytes => {
     if (bytes) await writeAtomic(file, bytes).catch(() => {});
+    else {
+      if(misses.size>=2000) misses.delete(misses.keys().next().value!);
+      misses.set(file,Date.now()+15*60_000);
+    }
     return bytes;
   }).finally(() => pending.delete(file));
   pending.set(file, task);

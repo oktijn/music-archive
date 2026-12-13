@@ -28,6 +28,7 @@ function sample(image: HTMLImageElement) {
 
 export class ArtworkCache {
   versions = $state.raw<Record<string, string>>({});
+  unavailable = $state.raw<string[]>([]);
   colors = new SvelteMap<string, number[]>();
   images = new SvelteMap<string, HTMLImageElement>();
   private pending = new Map<string, Promise<void>>();
@@ -70,6 +71,7 @@ export class ArtworkCache {
   }
 
   load(row: Pick<Release, 'id' | 'artwork'>, large = false) {
+    if(this.unavailable.includes(row.id) && !this.versions[row.id]?.startsWith('local-')) return;
     const base = this.url(row.id);
     const key = large ? base + '&large' : base;
     if (this.images.has(key) || (this.failed.get(key) ?? 0) > Date.now()) return;

@@ -9,6 +9,8 @@ export interface Decoration {
   ratio: number;
   scale: number;
   asset?: string;
+  rarity?:string;
+  availability?:'included'|'unlockable';
   interaction?: 'open';
 }
 
