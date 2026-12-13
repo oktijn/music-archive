@@ -71,12 +71,18 @@
     if (!original) return;
     const { id, deletedAt, ...data } = original;
     draft = structuredClone(data);
-    if (acquired) draft.status = 'Owned';
+    if (acquired) { draft.status = 'Owned'; draft.format = null; }
     change('edit');
   }
 
+  function destination(status: ReleaseData['status']) {
+    if (draft.status === status) return;
+    draft.status = status;
+    if (step === 'duplicates') change('create');
+  }
+
   function choose(album?: Album) {
-    draft = blankRelease(initialStatus);
+    draft = blankRelease(draft.status);
     if (album) {
       const { description, ...metadata } = album;
       Object.assign(draft, metadata);
@@ -86,7 +92,9 @@
 
   function submit() {
     if (busy) return;
+    if (original && draft.status === 'Wishlist') draft.format = original.format;
     if (original) return save({ action: 'edit', original, data: draft });
+    if (draft.status === 'Wishlist') draft.format = null;
     duplicates = matches(draft, records).map(m => m.record);
     if (duplicates.length) change('duplicates');
     else save({ action: 'add', data: draft });
@@ -125,12 +133,19 @@
   }} aria-labelledby="modal-heading" oncancel={e => { e.preventDefault(); dismiss(); }}>
   <div class="top">
     {#if step !== 'details'}<h2 id="modal-heading">{titles[step]}</h2>{/if}
+    {#if !original}
+      <div class="destination" role="group" aria-label="Add to">
+        <button class="hardware" disabled={busy} aria-pressed={draft.status === 'Owned'} onclick={() => destination('Owned')}><span><i class="lamp"></i>Collection</span></button>
+        <button class="hardware" disabled={busy} aria-pressed={draft.status === 'Wishlist'} onclick={() => destination('Wishlist')}><span><i class="lamp"></i>Wishlist</span></button>
+      </div>
+    {/if}
     <button class="sr-only" disabled={busy} onclick={dismiss}>Close dialog</button>
   </div>
   <div class="body" inert={busy}>
-    {#if step === 'search'}
-      <AlbumSearch {choose} />
-    {:else if step === 'details' && original}
+    {#if !original}
+      <div hidden={step !== 'search'}><AlbumSearch {choose} /></div>
+    {/if}
+    {#if step === 'details' && original}
       <ReleaseDetails release={original} upload={() => change('cover')} />
     {:else if step === 'cover' && original}
       <CoverUpload id={original.id} bind:busy done={() => change('details')} />
@@ -212,7 +227,9 @@
     gap: 12px; flex-wrap: wrap; }
   .top, .actions { position: sticky; z-index: 1; background: var(--paper); padding: 14px var(--pad); }
   .top { top: 0; border-bottom: var(--rule); }
-  .top button { background: none; border: 0; }
+  .destination {display:flex;gap:8px;flex-wrap:wrap}
+  .destination button[aria-pressed=true] .lamp {background:#e7841a}
+  .top {z-index:3}
   .body { padding: var(--pad); overflow-wrap: anywhere; }
   .actions { bottom: 0; border-top: var(--rule); }
   .destructive { color: #ff998b; }

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { incomplete, manualFields, missing, type Proposal } from '../music/completion.ts';
   import { tags, releaseTypes, type Release } from '../music/release.ts';
+  import TagInput from './TagInput.svelte';
   import Package from './Package.svelte';
 
   let { records, refresh }: { records:Release[]; refresh:()=>Promise<void> } = $props();
@@ -47,15 +48,19 @@
         <div class="art"><Package release={row}/></div>
         <form oninput={() => frozen = row} onsubmit={e => {e.preventDefault();save(e.currentTarget,row)}}>
           <h3>{row.artist} — {row.title}</h3>
-          <p>{row.status} · {row.format ?? 'Unknown format'} · Separate multiple values with semicolons.</p>
+          <p>{row.status} · {row.format ?? 'Unknown format'}</p>
           <div class="fields">
             {#each manualFields.filter(key => missing(row!,key)) as key}
+              {#if key === 'genres' || key === 'styles'}
+                <TagInput name={key} label={names[key]} group={row.groupId} changed={()=>frozen=row} />
+              {:else}
               <label>{names[key]}
                 {#if key === 'type'}
                   <select name={key}><option value="">Unknown</option>{#each releaseTypes as type}<option>{type}</option>{/each}</select>
                 {:else if key === 'year'}<input name={key} type="number" min="1000" max="9999"/>
-                {:else}<input name={key}/>{/if}
+                {:else}<input name={key} placeholder="Separate labels with ;"/>{/if}
               </label>
+              {/if}
             {/each}
           </div>
           {#if error}<p class="notice" role="alert">{error}</p>{/if}
@@ -69,6 +74,7 @@
 </section>
 
 <style>
+  .work:has(:global([aria-expanded=true])) {padding-bottom:min(130px,24vh)}
   .work {display:grid;grid-template-columns:minmax(110px,185px) 1fr;align-items:center;gap:var(--gap)}
   .fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:15px}
   button {margin-right:8px}

@@ -8,8 +8,25 @@ export type Album = Pick<ReleaseData, 'artist' | 'title' | 'type' | 'year' | 'ge
 
 export type Edition = Pick<ReleaseData, 'format' | 'editionYear' | 'labels'> & {
   releaseId: string;
+  tracks?: number;
+  variation?: string;
+  front?: boolean;
   description: string;
 };
+
+export function variations(editions: Edition[], format: ReleaseData['format']) {
+  const seen = new Set<string>();
+  const result = [];
+  for (const edition of editions) {
+    if (format && edition.format !== format) continue;
+    const variant = edition.variation?.match(/\b(?:deluxe|expanded|extended|bonus(?: tracks?)?|alternate (?:cover|artwork)|alternative (?:cover|artwork)|anniversary|special edition|mono|stereo|remix(?:ed)?)\b/i)?.[0];
+    const label = [variant, edition.tracks ? edition.tracks + ' tracks' : ''].filter(Boolean).join(' · ');
+    if (!label || seen.has(label.toLowerCase())) continue;
+    seen.add(label.toLowerCase());
+    result.push({edition,label,variant});
+  }
+  return result.length === 1 && !result[0].variant ? [] : result;
+}
 
 export interface EditionPage {
   editions: Edition[];

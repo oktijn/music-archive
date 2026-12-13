@@ -19,7 +19,8 @@ const releases = z.object({
   releases: z.array(z.object({
     id: z.uuid(), country: z.string().nullish(), date: z.string().nullish(),
     disambiguation: z.string().optional(), packaging: z.string().nullish(),
-    media: z.array(z.object({ format: z.string().nullish() })).optional(),
+    'cover-art-archive': z.object({front:z.boolean()}).optional(),
+    media: z.array(z.object({ format: z.string().nullish(), 'track-count': z.int().nonnegative().optional() })).optional(),
     'label-info': z.array(z.object({
       label: z.object({ name: z.string() }).nullish(), 'catalog-number': z.string().nullish()
     })).optional()
@@ -64,6 +65,8 @@ export function parseEditions(raw: unknown, offset: number) {
     const info = item['label-info'] ?? [];
     const labels = [...new Set(info.flatMap(l => l.label ? [l.label.name] : []))];
     editions.push({
+      variation:item.disambiguation, front:item['cover-art-archive']?.front,
+      tracks:item.media?.every(m=>m['track-count'] != null) ? item.media.reduce((n,m)=>n+(m['track-count'] ?? 0),0) : undefined,
       releaseId: item.id, editionYear: year(item.date), labels, format: physicalFormat(media),
       description: [item.date, item.country, media, ...labels, info[0]?.['catalog-number'],
         item.disambiguation, item.packaging].filter(Boolean).join(' · ') || item.id
@@ -95,7 +98,7 @@ export class MusicBrainz implements MetadataProvider {
 
   async editions(groupId: string, offset: number) {
     const raw = await this.get('release/', {
-      'release-group': groupId, inc: 'labels+media', limit: '100', offset: String(offset)
+      'release-group': groupId, inc: 'labels+media', status:'official', limit: '100', offset: String(offset)
     });
     return parseEditions(raw, offset);
   }

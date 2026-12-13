@@ -1,20 +1,14 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import type { Edition, EditionPage } from '../music/metadata.ts';
+  import { variations, coverUrl, type Edition, type EditionPage } from '../music/metadata.ts';
   import type { ReleaseData } from '../music/release.ts';
 
-  let { group, draft = $bindable(), onlabels }: {
-    group: string;
-    draft: ReleaseData;
-    onlabels: (labels: string[]) => void;
-  } = $props();
-
+  let {group, draft = $bindable()}: {group:string; draft:ReleaseData} = $props();
   let items = $state.raw<Edition[]>([]);
   let offset = $state<number | null>(0);
   let error = $state(false);
   let busy = $state(false);
-  let search = $state('');
-  const filtered = $derived(items.filter(item => item.description.toLowerCase().includes(search.toLowerCase())));
+  let expanded = $state(false);
+  const choices = $derived(variations(items,draft.status === 'Owned' ? draft.format : null));
 
   async function load() {
     if (busy || offset === null) return;
@@ -24,56 +18,43 @@
       const response = await fetch('/api/metadata?group=' + group + '&offset=' + offset);
       if (!response.ok) throw new Error();
       const page: EditionPage = await response.json();
-      items = [...items, ...page.editions];
+      items = [...items,...page.editions];
       offset = page.next;
-    } catch {
-      error = true;
-    } finally {
-      busy = false;
-    }
+    } catch { error = true; }
+    finally { busy = false; }
   }
-
-  function select(edition: Edition | undefined) {
+  function select(edition?:Edition) {
     draft.releaseId = edition?.releaseId ?? null;
     draft.editionYear = edition?.editionYear ?? null;
-    draft.format = edition?.format ?? null;
-    onlabels(edition?.labels ?? []);
+    draft.labels = edition?.labels ?? [];
+    draft.artwork = edition?.front ? 'https://coverartarchive.org/release/' + edition.releaseId + '/front' : coverUrl(group);
   }
-
-  onMount(() => { load(); });
 </script>
 
-<details>
-  <summary>Specific edition {draft.releaseId ? 'selected' : '(optional)'}</summary>
-  {#if items.length}
-    <input type="search" aria-label="Filter editions" placeholder="Country, year, format, label or catalogue no."
-      bind:value={search} />
-    <div class="editions">
-      <button type="button" aria-pressed={!draft.releaseId} onclick={() => select(undefined)}>No specific edition</button>
-      {#each filtered as edition (edition.releaseId)}
-        <button type="button" aria-pressed={draft.releaseId === edition.releaseId}
-          onclick={() => select(edition)}>{edition.description}</button>
-      {:else}
-        <p>No editions match this filter.</p>
-      {/each}
-    </div>
-  {/if}
-  {#if busy}
-    <p role="status">Loading editions…</p>
-  {:else if error}
-    <p>Edition search unavailable. You can still add the details below.</p>
-  {:else if !items.length}
-    <p>No physical editions found on this page.</p>
-  {/if}
-  {#if offset !== null && !busy}<button class="link" type="button" onclick={load}>{error ? 'Try again' : 'Load more editions'}</button>{/if}
+<details bind:open={expanded} ontoggle={() => { if (expanded && offset === 0 && !error) load(); }}>
+  <summary>{draft.releaseId ? 'Selected edition · ' + (draft.editionYear ?? 'MusicBrainz') : 'Compare album versions (optional)'}</summary>
+  <p>Keep the album unless you recognize a specific MusicBrainz edition. One example per variation is shown.</p>
+  <div class="versions">
+    <button type="button" aria-pressed={!draft.releaseId} onclick={() => select()}>Album only</button>
+    {#each choices as {edition,label} (edition.releaseId)}
+      <button type="button" aria-pressed={draft.releaseId === edition.releaseId} onclick={() => select(edition)}>
+        <strong>{label}</strong> {edition.description}
+      </button>
+    {/each}
+  </div>
+  {#if busy}<p role="status">Checking versions…</p>
+  {:else if error}<p>Edition search unavailable. The album can still be saved.</p>
+  {:else if !choices.length}<p>No distinct variations found in the editions checked.</p>{/if}
+  {#if offset !== null && !busy}<button class="link" type="button" onclick={load}>{error ? 'Try again' : 'Check more editions'}</button>{/if}
 </details>
 
 <style>
-  details { margin-bottom: var(--s4); padding-block: 10px; border-block: var(--rule); font-size: 14px; }
-  summary { cursor: pointer; font-weight: 600; }
-  input, p, .link { margin-block: 10px; }
-  .editions { max-height: 170px; overflow-y: auto; }
-  .editions button { display: block; width: 100%; padding: 8px; text-align: left; font-size: 13px; }
-  .editions button:hover { background: var(--recess); }
-  .editions button[aria-pressed=true] { color: white; background: var(--ink); }
+  details {margin:16px 0;padding-block:12px;border-block:var(--rule);font-size:14px}
+  summary {cursor:pointer;font-weight:600}
+  p,.link {margin-block:9px;color:var(--muted)}
+  .versions {max-height:190px;overflow:auto}
+  .versions button {display:block;width:100%;padding:9px;text-align:left;border-bottom:var(--rule);font-size:13px}
+  .versions button:hover {background:var(--recess)}
+  .versions button[aria-pressed=true] {background:var(--glass);color:var(--gold)}
+  strong {display:block}
 </style>

@@ -26,6 +26,10 @@ export function matches(candidate: ReleaseData, records: Release[]) {
 export function acquire(wish: Release, input: ReleaseData): Release {
   const result = { ...wish };
   for (const [key, value] of Object.entries(input)) {
+    if (!['format','acquired','value','status'].includes(key)) {
+      const current = wish[key as keyof Release];
+      if (Array.isArray(current) ? current.length : current != null && current !== '') continue;
+    }
     if (value !== null && value !== '' && (!Array.isArray(value) || value.length)) {
       Object.assign(result, { [key]: value });
     }

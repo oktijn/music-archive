@@ -45,7 +45,7 @@ export function edit(current: Release, original: Release, data: ReleaseData) {
 export function decide(records: Release[], command: Command, now = new Date()): Change {
   if (command.action === 'add') {
     const data = command.data.status === 'Owned' ? command.data
-      : { ...command.data, acquired: null, value: null };
+      : { ...command.data, format:null, acquired: null, value: null };
     const candidates = matches(data, records).map(m => m.record);
     if (command.convert) {
       const before = candidates.find(row => row.id === command.convert?.id);

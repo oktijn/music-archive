@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { formats, releaseTypes, statuses, tags, type Release, type ReleaseData } from '../music/release.ts';
+  import TagInput from './TagInput.svelte';
+  import { coverUrl } from '../music/metadata.ts';
   import Artwork from './Artwork.svelte';
   import EditionPicker from './EditionPicker.svelte';
 
@@ -12,14 +14,16 @@
 
   const isNew = $derived(!original);
   const preview = $derived(original && original.artwork === draft.artwork ? original : draft);
-  const tagKeys = ['labels', 'genres', 'styles'] as const;
-  const text = $state(untrack(() => ({
-    labels: draft.labels.join('; '), genres: draft.genres.join('; '), styles: draft.styles.join('; ')
-  })));
+  let labels = $state(untrack(()=>draft.labels.join('; ')));
 
-  function updateTags(key: typeof tagKeys[number], value: string) {
-    text[key] = value;
-    draft[key] = tags(value);
+  function setFormat(value:string) {
+    draft.format = formats.find(f => f === value) ?? null;
+    if (isNew && draft.releaseId && draft.groupId) {
+      draft.releaseId = null;
+      draft.labels = [];
+      draft.editionYear = null;
+      draft.artwork = coverUrl(draft.groupId);
+    }
   }
 
   function number(input: HTMLInputElement) {
@@ -34,7 +38,7 @@
       .then(async response => {
         if (!response.ok) return;
         const genres: string[] = await response.json();
-        if (group === draft.groupId && !text.genres) updateTags('genres', genres.join('; '));
+        if (group === draft.groupId && !draft.genres.length) draft.genres = genres;
       }).catch(() => { /* Optional metadata. Keep the form usable offline. */ });
     return () => controller.abort();
   });
@@ -44,24 +48,34 @@
   <div class="identity">
     <Artwork release={preview} size={250} />
     <div>
+      {#if isNew && draft.groupId}
+        <h3>{draft.title}</h3>
+        <strong>{draft.artist}</strong>
+      {:else}
       <label>Artist<input required maxlength="500" bind:value={draft.artist} /></label>
       <label>Title<input required maxlength="1000" bind:value={draft.title} /></label>
+      {/if}
+      {#if isNew}
+        <p>{[draft.type,draft.year,draft.editionYear ? 'Edition ' + draft.editionYear : null,
+          ...draft.labels,...draft.genres,...draft.styles].filter(Boolean).join(' · ') || 'Additional details can be completed later.'}</p>
+      {/if}
     </div>
   </div>
-  {#if isNew && draft.groupId}
-    <EditionPicker group={draft.groupId} bind:draft onlabels={labels => updateTags('labels', labels.join('; '))} />
-  {/if}
   <div class="form-grid">
+    {#if draft.status === 'Owned'}
     <label>Format
       <select required value={draft.format ?? ''}
-        onchange={e => draft.format = formats.find(f => f === e.currentTarget.value) ?? null}>
+        onchange={e => setFormat(e.currentTarget.value)}>
         <option value="">Select format</option>
         {#each formats as format}<option>{format}</option>{/each}
       </select>
     </label>
+    {/if}
+    {#if original}
     <label>Status
-      <select bind:value={draft.status}>{#each statuses as status}<option>{status}</option>{/each}</select>
+      <select bind:value={draft.status} onchange={() => draft.format = original?.status === 'Owned' ? original.format : null}>{#each statuses as status}<option>{status}</option>{/each}</select>
     </label>
+    {/if}
     {#if draft.status === 'Owned'}
       <label>Acquisition date
         <input type="date" value={draft.acquired ?? ''} onchange={e => draft.acquired = e.currentTarget.value || null} />
@@ -71,6 +85,7 @@
           value={draft.value} oninput={e => draft.value = number(e.currentTarget)} />
       </label>
     {/if}
+    {#if original}
     <label>Release type
       <select bind:value={draft.type}>
         <option value={null}>Unknown</option>
@@ -84,16 +99,19 @@
           value={draft[field]} oninput={e => draft[field] = number(e.currentTarget)} />
       </label>
     {/each}
+    {/if}
   </div>
-  <details open={!isNew || !draft.groupId}>
+  {#if isNew && draft.groupId && (draft.status === 'Wishlist' || draft.format)}
+    <EditionPicker group={draft.groupId} bind:draft />
+  {/if}
+  {#if original}
+  <details open>
     <summary>Labels, genres, artwork and identifiers</summary>
-    <p>Separate multiple labels, genres or styles with semicolons.</p>
+    <p>Separate record labels with semicolons. New genres and styles must match MusicBrainz.</p>
     <div class="form-grid">
-      {#each tagKeys as key}
-        <label>{key[0].toUpperCase() + key.slice(1)}
-          <input value={text[key]} oninput={e => updateTags(key, e.currentTarget.value)} />
-        </label>
-      {/each}
+      <label class="wide">Labels<input bind:value={labels} oninput={e => draft.labels = tags(e.currentTarget.value)} /></label>
+      <TagInput name="genres" label="Genres" group={original.groupId} bind:values={draft.genres}/>
+      <TagInput name="styles" label="Styles" group={original.groupId} bind:values={draft.styles}/>
       <label>Discogs release ID
         <input inputmode="numeric" pattern="[0-9]+" value={draft.discogsId ?? ''}
           oninput={e => draft.discogsId = e.currentTarget.value.trim() || null} />
@@ -106,6 +124,7 @@
       <label>MusicBrainz release ID<input value={draft.releaseId ?? ''} onchange={e => draft.releaseId = e.currentTarget.value.trim() || null} /></label>
     </div>
   </details>
+  {/if}
 </form>
 
 <style>

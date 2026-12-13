@@ -20,17 +20,17 @@ async function reserve(background: boolean) {
   }
 }
 
-async function request(url: string, contact: string, background: boolean, retries = 1): Promise<unknown> {
+async function request(url: string, contact: string, background: boolean, retries = 2): Promise<unknown> {
   await reserve(background);
   const response = await fetch(url, {
-    headers: { 'User-Agent': `MusicArchive/0.4 (${contact})`, Accept: 'application/json' },
+    headers: { 'User-Agent': `MusicArchive/0.6 (${contact})`, Accept: url.endsWith('fmt=txt') ? 'text/plain' : 'application/json' },
     signal: AbortSignal.timeout(12_000)
   });
-  if (response.ok) return response.json();
+  if (response.ok) return url.endsWith('fmt=txt') ? response.text() : response.json();
   if ([429, 503].includes(response.status)) {
     const header = response.headers.get('Retry-After') || '';
     const delay = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now() || 10_000;
-    await reserveSlot('musicbrainz', Math.max(delay, 1100), true);
+    await reserveSlot('musicbrainz', Math.max(delay, 1800), true);
     if (retries && delay <= 2000) return request(url, contact, background, retries - 1);
   }
   throw new Error('MusicBrainz HTTP ' + response.status);

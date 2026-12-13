@@ -2,6 +2,7 @@ import type { RequestHandler } from './$types';
 import { library } from '#lib/server/config.ts';
 import { LibraryError } from '#lib/server/library.ts';
 import { commandSchema } from '#lib/server/validation.ts';
+import { verifyManualTags } from '#lib/server/metadata/vocabulary.ts';
 import { artwork } from '#lib/server/artwork/index.ts';
 
 function failure(error: unknown) {
@@ -35,6 +36,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
     return Response.json({ message }, { status: 400 });
   }
   try {
+    await verifyManualTags(parsed.data);
     await library().save(parsed.data);
     return new Response(null, { status: 204 });
   } catch (error) {

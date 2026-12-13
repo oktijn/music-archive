@@ -27,8 +27,8 @@ export const recordSchema = dataSchema.extend({
   id: identifier, deletedAt: z.iso.datetime().nullable()
 });
 
-const input = dataSchema.refine(data => data.artist && data.title && data.format,
-  'Enter an artist, title and physical format.');
+const input = dataSchema.refine(data => data.artist && data.title && (data.status === 'Wishlist' || data.format),
+  'Enter artist and title, and select the format for an owned copy.');
 
 export const commandSchema = z.discriminatedUnion('action', [
   z.strictObject({
