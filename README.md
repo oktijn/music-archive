@@ -1,4 +1,4 @@
-# Music Archive v0.4
+# Music Archive v0.5
 
 A personal catalogue of physical music. SvelteKit, Svelte 5, strict TypeScript and CSS run on Node. Google Sheets remains the authoritative library. **Edits are live.** There is no login. Keep the application on loopback.
 
@@ -29,21 +29,35 @@ Keep custom directories outside the public checkout. Restart after changing sett
 
 ## Browsing and editing
 
-The logo returns home. The chrome lever moves between Collection and Wishlist. The routes share one camera track, so browser history, direct links and reduced motion work with the same positions. Narrow screens omit the furniture between destinations.
+Follow the gold arrows between Home, Collection and Wishlist. These are three stops on one camera track, with direct URLs, browser history and reduced-motion support. Narrow screens put navigation above the furniture.
 
-CDs and vinyl have separate fixed-height rows. Owned copies use the recorded format. Wishlist sleeves use a stable hash of the internal ID for display only. **Saved format** shows the actual sheet value. Choose the purchased format when acquiring a copy.
+CDs and vinyl have separate fixed-height rows. Owned copies always use the physical format. [Wishlist allocation](src/lib/music/formats.ts) runs on the full active wishlist before filters. It keeps an artist together using the majority of their previous per-ID assignments. Ties reduce imbalance. If the split exceeds 56/44, the cheapest whole-artist moves are considered first. A large discography can outweigh that target. **Saved format** always shows the actual sheet value. Choose the purchased format when acquiring a copy.
 
-Sort within each format by artist, title, year, genre or style. Press **Group** to latch the dividers in place. Labels follow the artist, title initial, decade or first stored classification. Filters match all stored tags. Search lights up matches in place. Hover or focus to pull a case out. Use left and right arrows within a row and Enter for details. Tap once to preview and again to open. Click a cover to enlarge it. Escape or a click outside dismisses the active viewer or details.
+Sort within each format by artist, title, year, genre or style. **Group** fits up to five horizontal nameplates per shelf. Long names have full tooltips. Groups use artist, title initial, decade or the first stored classification. Filters match all tags. After leading whitespace and Unicode NFC normalization, title groups are A–Z for ASCII letters, **Numbers** for Unicode decimal digits and **Symbols** for everything else, including accented initials, punctuation, ligatures and non-Latin letters. Blank values remain unknown.
+
+[The shelf planner](src/lib/music/shelves.ts) reserves label, stack and case widths before placing anything. A run of at least three cases with room for a sleeve makes a row eligible for stacking. Two of every five eligible rows use individual stacked cases. Additional space can hold a sparse front display or a slanted spine. At least one cover faces out when a case can be widened to fit. Stable IDs determine variations. Sorting, grouping, filters and cabinet width can change the layout. Search only changes illumination.
+
+Hover or focus a case to see the sleeve stand. Use left and right arrows within a row, up and down in a stack, and Enter for details. Tap once to preview and again to open. Click a cover to enlarge it. Escape or a click outside dismisses the active viewer or details.
 
 **Edit collection** exposes Add release, Trash and release management. Search MusicBrainz or enter a release manually. Use **Mark as owned** or **Acquire wishlist entry** to keep an existing ID. Confirm **Add separate copy** to keep both. Blank valuations stay unknown. A zero value counts as valued.
 
 Two actions are also available while browsing. **Replace cover** accepts still JPEG, PNG or WebP up to 12 MiB and 36 megapixels. **Catalogue notes** on Home accepts missing descriptive fields, with owned copies first. Skip lasts for the current visit. A conflicting save requires a refresh and review.
 
+## Room settings
+
+Select **Settings** beside **Edit collection**. Pick one of four upper wall slots or four lower floor slots in the miniature, then select a compatible object or **Empty**. Wall and floor samples update the preview. **Save** commits the draft. **Cancel** or Escape discards it. Move the single window by clearing its previous slot first. Choose the view here and click the window itself in the room to open or close it. On phones, wall objects sit above the adjacent unit and only the edges of floor pieces may be visible.
+
+- The single-user installation shares one server-side room across browsers. [RoomConfig](src/lib/room/configuration.ts) version 1 stores only placement IDs, optional owned release IDs, finishes, window state and view in Git-ignored `.local/room.json`. Back up that file. Missing files use white walls and concrete. Invalid or newer versions are left untouched. The local room endpoint validates the configuration, checks album ownership, serializes writes and rejects stale revisions. Reload before editing again after a conflict. An ineligible mounted release disappears on archive refresh.
+- The [decoration catalogue](src/lib/room/catalogue.ts) separates stable IDs, names, categories, compatible levels, full canvas ratios, scale, assets and interaction rules from saved choices. Lower objects align to the floor. Upper objects align to the wall. Future availability rules can filter this catalogue and extend the same validation function. There are no unlocks or accounts.
+- To add furniture, place an authorized transparent PNG under `assets/interior/<asset>.png` and register its ID in the catalogue. For the existing 1080-pixel-high exports, add the original width to the appropriate category list. Other assets can specify their full width/height ratio directly. Keep each category’s shared scale and transparent padding. For a real framed painting, add a `painting` entry with level `upper`, asset basename, scale and ratio. No paintings were supplied. Framed records reuse the artwork cache.
+- `npm.cmd run interior` checks source ratios and generates WebP room images (up to 1440 px) and thumbnails (up to 240 px) under ignored `static/interior`. Dev and build run it automatically. Originals are preserved. The view and both casement images use the same 1280 × 1120 canvas, layer bounds and scaling. Keep those dimensions when adding views.
+- Finish names live in the catalogue. The matching `data-wall` and `data-floor` rules in `src/style.css` drive both miniature and room surfaces. The four tiled material textures are original procedural assets. Interior PNGs are project-supplied. Confirm redistribution permissions before publishing those files.
+
 ## Guess the album
 
 The amplifier’s vector display is decorative and uses no audio. It pauses outside the viewport and respects reduced motion. The album game sits below the listening log. No preview files, streaming credentials or audio permissions are needed.
 
-Choose Collection, Wishlist or both before the first guess. Search by title or artist, select an album and submit. Arrow keys and Enter also select a result. **Skip** and an empty submission both use an attempt. The six clues are cumulative.
+Choose Collection, Wishlist or both before the first guess. Type a title or artist to open the scrollable list below the input, select an album and submit. Arrow keys and Enter also select a result. **Skip** and an empty submission both use an attempt. The six clues are cumulative.
 
 1. Genres and styles
 2. Original year
@@ -108,7 +122,7 @@ Create `.local` first and rotate logs. For the built Node server set `HOST=127.0
 
 ## Code and rights
 
-`src/lib/music` holds rules and contracts. `src/lib/components/room` places the amplifier, shared shelf browsers and scenery along one persistent wall. Material tokens in `src/style.css` separate plaster, concrete, walnut and metals. The game rules and scoring are in `src/lib/music/game.ts`. `src/lib/server` separates repositories, providers, artwork and enrichment. `src/routes/api` handles server boundaries. `scripts/enrich.ts` runs the worker. `test` contains fixture-based checks.
+`src/lib/music` holds rules and contracts. `src/lib/components/room` places the amplifier, shared shelf browsers and scenery along one persistent wall. Material tokens in `src/style.css` separate walls, floors, walnut and metals. The game rules and scoring are in `src/lib/music/game.ts`. `src/lib/server` separates repositories, providers, artwork and enrichment. `src/routes/api` handles server boundaries. `scripts/enrich.ts` runs the worker. `test` contains fixture-based checks.
 
 MusicBrainz contributors provide metadata under the [MusicBrainz data licenses](https://musicbrainz.org/doc/About/Data_License), including [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/) for supplementary data. [Cover Art Archive](https://musicbrainz.org/doc/Cover_Art_Archive/API) supplies matching artwork. Third-party assets and dependencies retain their respective rights and licenses.
 
