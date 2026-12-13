@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { untrack } from 'svelte';
   import { zone, type Listening, type Reading } from '../music/listening.ts';
 
+  let { awake }: { awake:boolean } = $props();
   const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
   const date = new Intl.DateTimeFormat('en-GB',{timeZone:zone,weekday:'short',hour:'2-digit',minute:'2-digit'});
   let data = $state.raw<Listening | null>();
@@ -14,24 +15,25 @@
     return Math.floor(mins/60) + 'h ' + (mins%60) + 'm';
   };
 
-  onMount(() => {
+  $effect(() => {
+    if (!awake) return;
     const controller = new AbortController();
     let loading = false;
     async function refresh() {
-      if (loading || document.hidden) return;
+      if (!awake || loading || document.hidden) return;
       loading = true;
       try {
         const res = await fetch('/api/listening',{signal:controller.signal});
         if (!res.ok) throw new Error();
         data = await res.json();
         error = false;
-      } catch {error = true}
+      } catch {if (!controller.signal.aborted) error = true}
       finally { loading = false; }
     }
-    refresh();
     const resume = () => {
       if (!data || error || Date.now()-data.checkedAt >= (Object.keys(data.issues).length ? 60000 : 300000)) refresh();
     };
+    untrack(resume);
     const timer = setInterval(resume,60000);
     document.addEventListener('visibilitychange',resume);
     return () => {controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',resume)};

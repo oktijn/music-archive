@@ -41,12 +41,11 @@ export class ArtworkCache {
 
   palette(row: Release) {
     const key = this.url(row.id);
-    if (this.colors.has(key)) return;
+    if (this.images.has(key)) return;
     try {
       const color = localStorage.getItem('spine:' + key);
       if (color && /^\d{1,3},\d{1,3},\d{1,3}$/.test(color)) {
         this.colors.set(key, color.split(',').map(Number));
-        return;
       }
     } catch { /* Storage may be disabled. */ }
     this.background.set(key, row);

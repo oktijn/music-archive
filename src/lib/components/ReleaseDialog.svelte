@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { glide } from './glide.ts';
   import { blankRelease, type Release, type ReleaseData } from '../music/release.ts';
   import type { Album } from '../music/metadata.ts';
   import { matches } from '../music/matching.ts';
@@ -38,27 +39,26 @@
   }
 
   onMount(() => {
-    dialog.showModal();
     const source = Array.from(document.querySelectorAll<HTMLElement>('[data-preview]'))
       .find(el => el.dataset.preview === original?.id);
+    const origin = source?.getBoundingClientRect();
+    dialog.showModal();
     const target = dialog.querySelector<HTMLElement>('[data-cover]');
-    if (source && target && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const start = source.getBoundingClientRect();
-      const end = target.getBoundingClientRect();
-      const delta = 'translate(' + (start.left-end.left) + 'px,' + (start.top-end.top) +
-        'px) scale(' + start.width / end.width + ')';
-      const frames = [{ transform: delta }, { transform:'none' }];
-      const options = { duration:340, easing:'cubic-bezier(.15,.7,.25,1)' };
-      dialog.classList.add('flying');
-      const finish = () => dialog?.classList.remove('flying');
-      target.animate(frames, options).finished.then(finish,finish);
+    let opening: Animation | undefined;
+    let leaving = false;
+    if (source && origin && target && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      opening = glide(dialog, target, origin, false);
       reverse = () => {
+        if (leaving) return;
         if (!source.isConnected || !target.isConnected) return close();
+        leaving = true;
+        opening?.cancel();
         dialog.classList.add('leaving');
-        target.animate(frames, { ...options, direction:'reverse', duration:240 }).finished.then(close,close);
+        const exit = glide(dialog, target, source.getBoundingClientRect(), true);
+        exit.finished.then(close,close);
       };
     }
-    return () => dialog.close();
+    return () => { opening?.cancel(); dialog.close(); };
   });
 
   function change(next: Step) {
@@ -203,10 +203,9 @@
   @keyframes smoke {from {background:transparent;backdrop-filter:blur(0)}}
   .detail:not(.leaving) {animation:light .3s ease}
   @keyframes light {from {background-color:transparent;border-color:transparent}}
-  dialog:global(.leaving) {overflow:visible;background:transparent;border-color:transparent}
-  dialog:global(.leaving) :global(*:not(:has([data-cover]),[data-cover],[data-cover] *)) {visibility:hidden}
-  dialog:global(.flying) {overflow:visible}
-  dialog.detail { width: min(94vw, 880px); }
+  dialog:global(.leaving) {background:transparent;border-color:transparent}
+  dialog:global(.leaving) .body,dialog:global(.leaving) .actions {visibility:hidden}
+  dialog.detail {width:min(94vw,880px);height:min(810px,92dvh);scrollbar-gutter:stable}
   dialog.editing { border-color: #b24940; }
   .detail .top { position:absolute; top:10px; right:6px; background:none; padding:0; border:0; }
   .top, .actions, .match { display: flex; align-items: center; justify-content: space-between;

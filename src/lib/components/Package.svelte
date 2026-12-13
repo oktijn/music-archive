@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { Release } from '../music/release.ts';
+  import { displayFormat } from '../music/browse.ts';
   import Artwork from './Artwork.svelte';
 
   let { release, large = false }: { release: Release; large?: boolean } = $props();
 </script>
 
-<div class="package" class:vinyl={release.format === 'Vinyl'} class:cd={release.format === 'CD'}>
+<div class="package" class:vinyl={displayFormat(release) === 'Vinyl'} class:cd={displayFormat(release) === 'CD'}>
   <div class="face"><Artwork {release} {large} eager /></div>
 </div>
 

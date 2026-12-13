@@ -1,12 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Lever from '#lib/components/Lever.svelte';
-  import { afterNavigate, goto, onNavigate } from '$app/navigation';
+  import { afterNavigate, goto } from '$app/navigation';
   import type { PageProps } from './$types';
   import type { Release } from '#lib/music/release.ts';
   import Icon from '#lib/components/Icon.svelte';
-  import Home from '#lib/components/Home.svelte';
-  import Browser from '#lib/components/Browser.svelte';
+  import Room from '#lib/components/room/Room.svelte';
   import Trash from '#lib/components/Trash.svelte';
   import ReleaseDialog from '#lib/components/ReleaseDialog.svelte';
   import { ArtworkCache, setArtwork } from '#lib/components/artwork.svelte.ts';
@@ -36,7 +35,7 @@
         error = body.message || 'Archive unavailable.';
         return;
       }
-      covers.versions = body.versions;
+      if (JSON.stringify(covers.versions) !== JSON.stringify(body.versions)) covers.versions = body.versions;
       if (JSON.stringify(records) !== JSON.stringify(body.records)) records = body.records;
       updated = new Date(body.checkedAt);
       error = '';
@@ -52,20 +51,6 @@
   function saved() { close(); refresh(); }
   function toggle() { editing = !editing; trash = false; }
 
-  onNavigate(navigation => {
-    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const rooms = ['/','/collection','/wishlist'];
-    const direction = rooms.indexOf(navigation.to?.url.pathname ?? '') - rooms.indexOf(location.pathname);
-    if (!direction) return;
-    document.documentElement.dataset.pan = direction > 0 ? 'right' : 'left';
-    return new Promise<void>(resolve => {
-      const transition = document.startViewTransition(async () => {
-        resolve();
-        await navigation.complete;
-      });
-      transition.finished.finally(() => delete document.documentElement.dataset.pan);
-    });
-  });
   afterNavigate(() => { close(); trash = false; });
   onMount(() => {
     refresh();
@@ -115,18 +100,13 @@
         {#if !error}<p class="empty" role="status">Reading your archive…</p>{/if}
       {:else if editing && trash}
         <Trash records={trashed} {open} />
-      {:else if data.section === 'home'}
-        <Home {records} refresh={() => refresh(true)} />
       {:else}
-        {#key data.section}
-          <Browser {title} records={records.filter(r => !r.deletedAt && r.status ===
-            (data.section === 'wishlist' ? 'Wishlist' : 'Owned'))} {open} />
-        {/key}
+        <Room section={data.section} {records} {open} refresh={() => refresh(true)} />
       {/if}
     </main>
     <footer>
       <span>© 2026 Tijn. All rights reserved.</span>
-      <span>Music Archive v0.3</span>
+      <span>Music Archive v0.4</span>
       <div class="sync">
         <span aria-live="polite">{updated ? 'Last checked ' + updated.toLocaleTimeString('en-GB') : 'Not checked'}</span>
         <button class="btn" disabled={busy} onclick={() => refresh(true)}>
@@ -143,14 +123,15 @@
 {/if}
 
 <style>
-  .receiver {width:min(1440px,96%);margin:clamp(12px,2.4vh,30px) auto}
+  .receiver {--rail:80px;--base:86px}
+  .panel {background:var(--floor)}
   header,footer,.sync,.brand {display:flex;align-items:center;gap:var(--s5)}
-  header,footer {padding:14px var(--inset);background:var(--timber);box-shadow:var(--join),0 9px 18px #0007;
-    border-radius:4px;position:relative}
-  header {min-height:84px;display:grid;grid-template-columns:1fr auto 1fr}
-  .brand {color:var(--gold);font:italic 600 clamp(21px,2.2vw,32px) Georgia,serif;gap:12px;
-    letter-spacing:-.045em;text-shadow:0 2px 2px #190e06,0 -1px 1px #0f0903;white-space:nowrap;justify-self:start}
-  .brand img {filter:sepia(.7) drop-shadow(0 1px 1px #080501)}
+  header,footer {padding:12px max(3vw,calc((100vw - 1380px)/2));position:relative}
+  header {min-height:var(--rail);background:var(--silver);display:grid;grid-template-columns:1fr auto 1fr;
+    box-shadow:inset 0 2px 2px #fff9,inset 0 -3px 4px #09090885,0 5px 16px #0008;z-index:2}
+  .brand {color:#302f2b;font:italic 600 clamp(21px,2.2vw,32px) Georgia,serif;gap:12px;letter-spacing:-.045em;
+    text-shadow:0 1px 1px #fffd;white-space:nowrap;justify-self:start}
+  .brand img {filter:grayscale(1) contrast(1.3)}
   .edit {justify-self:end}
   .editing .edit {--lit:var(--red);color:#ffb4a9}
   .recording {display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:12px var(--inset);
@@ -159,12 +140,16 @@
   .recording .btn:last-child {justify-self:end}
   strong {color:#ff7968;font:bold 16px var(--mono);letter-spacing:.14em;text-transform:uppercase;text-shadow:0 0 10px #f3322b99}
   strong .lamp {--lit:var(--red)}
-  main {min-height:52vh;margin-block:clamp(22px,3.8vh,46px);view-transition-name:furniture}
-  footer {font:12px var(--mono);color:#e0cfad;background-position:center,center 78%;text-shadow:0 1px 1px #110c07}
+  main:has(> :global(section)),main:has(.empty) {background:var(--wall)}
+  main {min-height:calc(100svh - var(--rail) - var(--base))}
+  main > :global(section) {margin:24px auto;width:min(94%,1220px)}
+  footer {font:12px var(--mono);color:#e6e1d6;text-shadow:0 1px 2px #080806;min-height:var(--base);
+    background:linear-gradient(transparent,#1212117a)}
   .sync {margin-left:auto}
   .sync .btn {font-size:12px;min-height:32px}
   @media(max-width:900px){
-    header {grid-template-columns:1fr auto;gap:10px}
+    .receiver {--rail:120px;--base:108px}
+    header {grid-template-columns:1fr auto;gap:6px}
     nav {grid-row:2;grid-column:1/-1;justify-self:center}
     footer {flex-wrap:wrap;justify-content:space-between;gap:12px}
     .sync {width:100%;justify-content:space-between;gap:6px}
@@ -176,7 +161,6 @@
   @media(max-width:510px) {
     .brand {gap:6px;font-size:19px}
     .brand img {width:25px;height:25px}
-    .receiver {width:100%;margin:0}
     header {padding:12px}
     .recording .btn {padding:0 9px;font-size:12px}
     footer {font-size:10px}

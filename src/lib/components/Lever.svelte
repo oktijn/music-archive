@@ -13,27 +13,28 @@
 </div>
 
 <style>
-  .selector {display:flex;align-items:center;gap:12px;--offset:-16px;--angle:-16deg}
-  .right {--offset:16px;--angle:16deg}
-  .neutral {--offset:0px;--angle:0deg}
-  button {font:600 12px var(--sans);text-transform:uppercase;letter-spacing:.11em;color:var(--engrave,#dfd2b7);
-    min-height:38px;text-shadow:0 1px #110c07,0 -1px #1b150d}
-  button[aria-pressed=true],button:hover {color:#ffd695;text-shadow:0 0 7px #ffae525c,0 1px #000}
-  .pivot {width:64px;display:grid;place-items:center;position:relative}
-  .pivot:before {content:'';position:absolute;inset:10px 0;border-radius:20px;box-shadow:0 1px 1px #ffffff70,inset 0 2px 6px #000;background:#14120e}
-  span {display:block;width:32px;height:32px;border-radius:50%;position:relative;
-    background:radial-gradient(circle,#12100e 37%,#65615b 41%,transparent 44%),
-      conic-gradient(#f4f4ed,#535451,#dfddd4,#77736d,#fff,#686760,#faf6eb);
-    box-shadow:0 2px 4px #000b,inset 0 1px 2px #fff}
-  i {position:absolute;width:26px;height:11px;top:10px;left:15px;transform-origin:0 50%;
-    background:linear-gradient(#767775,#fff,#bbbcb7 45%,#585854 86%,#bebbb4);
-    transition:transform .19s ease-in-out}
-  .selector:not(.right) i {transform:rotateY(139deg)}
-  .selector.right i {transform:rotateY(41deg)}
-  .selector.neutral i {transform:rotateY(90deg)}
-  span:after {content:'';position:absolute;inset:6px;border-radius:50%;border:1px solid #67655e;
-    transform:translateX(var(--offset)) rotate(var(--angle));transition:transform .22s cubic-bezier(.3,.2,.26,1.35);
-    background:radial-gradient(ellipse at 42% 23%,#fff,#d5d4cb 37%,#908f8a 69%,#e0dfd6);
-    box-shadow:0 3px 4px #000a,inset 0 0 0 1px #ffffff99}
-  @media(max-width:600px){button{font-size:11px}.selector{gap:9px}}
+  .selector {display:flex;align-items:center;gap:12px;--reach:-21px;--stretch:-1}
+  .right {--reach:21px;--stretch:1}
+  .neutral {--reach:0px;--stretch:0}
+  button {min-height:44px;font:700 12px var(--sans);text-transform:uppercase;letter-spacing:.115em;
+    color:#3e3d39;text-shadow:0 1px 1px #fff9}
+  button[aria-pressed=true], button:hover {color:#120f0a;text-decoration:underline;
+    text-decoration-color:#694720;text-underline-offset:6px;text-decoration-thickness:2px}
+  .pivot {width:68px;display:grid;place-items:center;position:relative}
+  .pivot:before {content:'';position:absolute;inset:10px 5px;border-radius:20px;
+    background:linear-gradient(#050506,#2d2b28);box-shadow:0 1px 1px #fff9,inset 0 3px 4px #000,inset 0 0 0 1px #302c27}
+  span {display:block;width:36px;height:36px;border-radius:50%;position:relative;
+    background:radial-gradient(circle,#111 46%,#302f2e 54%,#121110 58%,transparent 61%),
+      conic-gradient(from 25deg,#93938e,#eee 14%,#515451 23%,#ddd 36%,#fff 43%,#8c8a83,#454745 68%,#fff 83%,#93938e);
+    box-shadow:0 2px 3px #0009,inset 0 1px 1px #fffd}
+  i {position:absolute;width:24px;height:13px;top:11.5px;left:15px;transform-origin:3px 50%;
+    transform:scaleX(var(--stretch));border-radius:8px;
+    background:linear-gradient(#6f7173,#fafbfa 16%,#eee 24%,#a2a3a2 43%,#44423e 58%,#272622 72%,#ada79c 95%);
+    transition:transform .19s cubic-bezier(.4,.1,.23,1.12)}
+  span:after {position:absolute;content:'';inset:7px;border-radius:50%;
+    transform:translateX(var(--reach));transition:transform .19s cubic-bezier(.4,.1,.23,1.12);
+    background:radial-gradient(ellipse at 38% 18%,#fff 3%,#ffffff33 22%,transparent 54%),
+      linear-gradient(172deg,#82909a,#eef0ee 32%,#aaa8a1 48%,#373833 54%,#625f5a 65%,#ede8df 92%);
+    box-shadow:0 3px 4px #0009,inset 0 0 0 1px #ffffff50,inset 0 -2px 2px #38373466}
+  @media(max-width:600px){button{font-size:11px}.selector{gap:7px}}
 </style>

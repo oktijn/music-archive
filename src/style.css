@@ -13,6 +13,8 @@
   --line-dark: #090a0a;
   --rule: 1px solid var(--line);
   --metal: linear-gradient(112deg, #393a39ee, #232525ef 55%, #2c2e2eef), url('/brush.webp') repeat;
+  --wall:linear-gradient(90deg,#191c1b33,#ffffff04,#1a1c1b30),url('/plaster.svg') repeat,#4a4e4b;
+  --floor:linear-gradient(90deg, #0002, transparent 40%,#0001),url('/concrete.svg') repeat,#53514c;
   --wood: url('/walnut.webp') center / cover;
   --gold:#efd6a4;
   --timber:linear-gradient(100deg,#170e0733,#d9bc9133 42%,#1d130d35), var(--wood);
@@ -34,21 +36,9 @@
   --control:38px;
 }
 * { box-sizing:border-box; }
-body { margin:0; font:15px/1.45 var(--sans); background:#1b1916;overflow-x:clip;
+body { margin:0; font:15px/1.45 var(--sans); background:var(--wall);overflow-x:clip;
   color:var(--ink); min-height:100vh; display: flow-root; }
-body::before { content:'';position:fixed;inset:0 -16vw;z-index:-1;background:
-  radial-gradient(ellipse at 49% 18%, #d7cdad2e,transparent 58%,#07070590),
-  repeating-linear-gradient(90deg,transparent 0 calc(12% - 3px),#08080799 calc(12% - 2px),#ffecca1c 12%),
-  linear-gradient(#1b1b19d9,#151513da),var(--wood); }
-html[data-pan] body::before {animation:room .48s ease both}
-html[data-pan=left] body::before {animation-direction:reverse}
-html[data-pan=left] {--pan:-1}
-@keyframes room {from {transform:translateX(6vw)}to{transform:translateX(-6vw)}}
-::view-transition-group(furniture) {animation-duration:.46s}
-::view-transition-old(furniture) {animation:depart .46s cubic-bezier(.45,0,.2,1) both}
-::view-transition-new(furniture) {animation:arrive .46s cubic-bezier(.45,0,.2,1) both}
-@keyframes depart {to {transform:perspective(1800px) translateX(calc(-112vw * var(--pan,1))) rotateY(calc(10deg * var(--pan,1)));filter:brightness(.58)}}
-@keyframes arrive {from {transform:perspective(1800px) translateX(calc(112vw * var(--pan,1))) rotateY(calc(-10deg * var(--pan,1)));filter:brightness(.58)}}
+html {scrollbar-gutter:stable}
 body:has(dialog[open]) { overflow:hidden; }
 ::selection { color:#110c06; background:var(--amber); }
 a { color:inherit; text-decoration:none; }

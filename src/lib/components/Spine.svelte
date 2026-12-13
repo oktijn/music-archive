@@ -18,15 +18,14 @@
   const size = $derived(Math.min(tall ? 14 : 12, Math.max(9, (tall ? 530 : 334) / length)));
   let node: HTMLButtonElement;
   let touch = false;
-  let hover: ReturnType<typeof setTimeout>;
   let visible = $state(false);
 
   $effect(() => {
     const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) { visible = true; observer.disconnect(); }
-    }, { rootMargin: '220px' });
+      visible = entry.isIntersecting;
+    }, { rootMargin: '140px 0px' });
     observer.observe(node);
-    return () => { observer.disconnect(); clearTimeout(hover); };
+    return () => observer.disconnect();
   });
   $effect(() => {
     const row = release;
@@ -39,14 +38,15 @@
   aria-label={release.artist + ' — ' + release.title + ', ' + (release.format ?? 'unknown format')}
   style:width={width + 'px'} style:--paint={'rgb(' + color.join(',') + ')'}
   style:--type={font} style:--size={size + 'px'} style:color={lightText(color) ? '#fffaeb' : '#121210'}
-  onpointerenter={e => { if (e.pointerType === 'mouse') hover = setTimeout(() => preview(node), 85); }}
-  onpointerleave={() => clearTimeout(hover)}
+  onpointerenter={e => { if (e.pointerType === 'mouse') preview(node); }}
   onpointerdown={e => touch = e.pointerType === 'touch'}
   onfocus={() => { if (node.matches(':focus-visible')) preview(node); }}
   onkeydown={e => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
-      const neighbor = e.key === 'ArrowLeft' ? node.previousElementSibling : node.nextElementSibling;
+      const direction = e.key === 'ArrowLeft' ? 'previousElementSibling' : 'nextElementSibling';
+      let neighbor = node[direction];
+      while (neighbor && !(neighbor instanceof HTMLButtonElement)) neighbor = neighbor[direction];
       if (neighbor instanceof HTMLButtonElement) neighbor.focus();
     }
   }}
@@ -78,11 +78,11 @@
   .tall::after { background: linear-gradient(90deg,#0008,#fff2 9%,transparent 18% 77%,#0008),
     linear-gradient(#0006,transparent 15% 92%,#0006); }
   .spine { transition:filter .25s, box-shadow .22s; transform-origin:bottom center }
-  .slant { transform:rotate(-2.6deg) }
-  .slant.tall { transform:rotate(-1.65deg) }
+  .slant { --lean:-2.6deg;transform:rotate(var(--lean)) }
+  .slant.tall { --lean:-1.65deg }
   .dim:not(:focus-visible) { filter: brightness(.38) saturate(.5) }
   .spine.hit { z-index:1; filter:brightness(1.15); box-shadow:0 -4px 14px #ffcd73,0 0 0 1px #ffdb88 }
   .spine.active { background:linear-gradient(90deg,#000d,#04030370 55%,#000c);
-    box-shadow:inset 0 8px 18px #000b; filter:none; border:none; transform:none }
+    box-shadow:inset 0 8px 18px #000b; filter:none; border:none; z-index:0 }
   .active .printing,.active::after { visibility:hidden }
 </style>

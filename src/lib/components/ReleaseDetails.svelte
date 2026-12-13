@@ -13,7 +13,7 @@
   let zoomed = $state(false);
   let cover = $state<HTMLButtonElement>()!;
   const info = $derived([
-    ['Format', release.format], ['Release type', release.type],
+    [owned ? 'Format' : 'Saved format', release.format], ['Release type', release.type],
     ['Released', release.year], ['Edition', release.editionYear],
     ['Label', release.labels.join(' · ')], ['Genre', release.genres.join(' · ')],
     ['Style', release.styles.join(' · ')],
@@ -29,6 +29,7 @@
   <p class="notice">Deleted {displayDate(release.deletedAt)} · {daysLeft(release.deletedAt)} days left to restore</p>
 {/if}
 <div class="details">
+  <Tracklist {release} />
   <div>
     <button class="art-target" data-cover bind:this={cover} aria-label="Enlarge artwork"
       disabled={!image && !cache.images.get(key)} onclick={() => zoomed = true}>
@@ -47,7 +48,6 @@
       {/each}
     </dl>
   </div>
-  <Tracklist {release} />
 </div>
 
 <style>
@@ -58,13 +58,13 @@
   .tools {display:flex;align-items:center;gap:6px;margin-top:12px}
   .tools small {color:var(--amber);font-size:11px}
   .tools .link {color:var(--muted);font-size:12px}
-  .details { display:grid; grid-template-columns:40% minmax(0,1fr); gap:var(--s6); }
+  .details { display:grid; grid-template-columns:minmax(0,1fr) 40%;align-items:start; gap:var(--s6); }
   dl { display:grid; grid-template-columns:max-content 1fr; margin:22px 0 0; font-size:14px; }
   dt,dd { border-top:var(--rule); padding:6px 0; margin:0; }
   dt { padding-right:18px; color:var(--muted); }
   @media(max-width:620px) {
     .details { grid-template-columns:minmax(0,1fr); }
-    .details > div { max-width:315px; width:100%; margin:auto; }
+    .details > div { grid-row:1;max-width:315px; width:100%; margin:auto; }
     h2 {font-size:21px;}
   }
 </style>

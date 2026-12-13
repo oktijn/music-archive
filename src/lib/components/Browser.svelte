@@ -2,7 +2,6 @@
   import type { Release } from '../music/release.ts';
   import { browse, choices, type Sort } from '../music/browse.ts';
   import { searchFor } from '../music/text.ts';
-  import Lever from './Lever.svelte';
   import Shelves from './Shelves.svelte';
   import Icon from './Icon.svelte';
 
@@ -15,10 +14,8 @@
   let query = $state('');
   let genre = $state('');
   let style = $state('');
-  let format = $state('');
-  const available = $derived(choices(records, 'format'));
-  const source = $derived(format || (available.includes('CD') ? 'CD' : available[0] ?? 'CD'));
-  const shelves = $derived(browse(records, { query:'', genre, style, formats:[source] }, sort, reverse));
+  let grouped = $state(false);
+  const shelves = $derived(browse(records, { query:'', genre, style, formats:[] }, sort, reverse));
   const matches = $derived.by(() => {
     const queryText = query.trim();
     if (!queryText) return null;
@@ -49,17 +46,13 @@
         {#each choices(records, isGenre ? 'genres' : 'styles') as choice}<option>{choice}</option>{/each}
       </select>
     {/each}
-    <div class="group">
-      <Lever options={['CD','Vinyl']} value={source} label="format" change={v => format = v} />
-      {#if available.some(f => f !== 'Vinyl' && f !== 'CD')}
-        <select aria-label="All formats" value={source} onchange={e => format = e.currentTarget.value}>
-          {#each available as f}<option>{f}</option>{/each}
-        </select>
-      {/if}
-    </div>
+    <button class="latch" aria-pressed={grouped} onclick={() => grouped = !grouped}>
+      <span><i class="lamp"></i>Group</span>
+    </button>
     <div class="group push">
       <select aria-label="Sort by" bind:value={sort}>
         <option value="artist">Artist</option><option value="title">Title</option><option value="year">Release year</option>
+        <option value="genres">Genre</option><option value="styles">Style</option>
       </select>
       <button class="btn square" title={reverse ? 'Descending' : 'Ascending'}
         aria-label="Reverse sort direction" onclick={() => reverse = !reverse}>
@@ -68,32 +61,41 @@
     </div>
   </div>
 </section>
-{#key source}
-  <Shelves records={shelves} format={source} {open} {matches} />
-{/key}
+<Shelves records={shelves} groupBy={grouped ? sort : undefined} {open} {matches} />
 
 <style>
-  .browser { padding: 18px var(--inset) 20px; background:var(--timber); box-shadow:var(--join); border-radius:4px;
-    margin: 0 0 26px; }
+  .latch {background:#100f0e;box-shadow:0 1px 1px #fff5,inset 0 2px 3px #000;border-radius:4px;padding:4px}
+  .latch span {display:flex;align-items:center;gap:6px;min-height:30px;padding:0 10px;
+    font:bold 11px var(--sans);text-transform:uppercase;letter-spacing:.07em;color:#242321;
+    background:var(--silver);border-radius:2px;box-shadow:inset 0 1px #fff9,0 4px #6b6864,0 5px 4px #0009;
+    transform:translateY(-3px);transition:transform .12s,box-shadow .12s}
+  .latch:is(:active,[aria-pressed=true]) span {transform:translateY(1px) scale(.96);
+    box-shadow:inset 0 3px 4px #0008,0 1px #333}
+  .browser { width:var(--cabinet);padding: 14px clamp(14px,1.35vw,22px) 16px; background:var(--timber); border-radius:4px;
+    margin: 0 0 15px;box-shadow:var(--join),0 7px 9px #0008; }
   h1 { font:italic bold 25px Georgia,serif; color:var(--gold); text-shadow:0 2px 2px #100900 }
   .group { justify-content:center }
   .controls, .group { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
-  .controls { margin-top: 13px; gap: 12px; }
+  .controls { margin-top: 13px; gap: 8px; }
   .controls > select { width: 15%; }
   .group select { width: auto; }
   .group { gap: 4px; }
-  .search { flex: 1; min-width: 185px; }
+  .search { flex: 1; min-width: 126px; }
   .counter { color: var(--amber); font: 14px var(--mono); }
-  @media(max-width: 940px) {
+  @media(min-width:781px) and (max-width:1220px), (max-width:760px) {
     .controls { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
     .search { grid-column: 1/-1; }
+    .latch {justify-self:start}
+    .group.push {flex-wrap:nowrap}
     .controls > select { width: 100%; }
     .group { flex-wrap: wrap; }
     .group .btn { padding-inline: 8px; }
     .group select { max-width: 115px; }
   }
   @media(max-width: 460px) {
-    .group { grid-column: 1/-1; margin: 0; flex-wrap: wrap; }
+    .section-head {gap:8px}
+    .counter {font-size:12px}
+    .group {margin:0}
     .group select { flex: 1; }
     .group .square { flex: none; }
     .group select { max-width: none; }

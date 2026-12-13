@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { blankRelease, type Release } from '../src/lib/music/release.ts';
-import { browse, choices, shelfRows } from '../src/lib/music/browse.ts';
+import { browse, choices, displayFormat, divider, groupName, shelfRows } from '../src/lib/music/browse.ts';
 import { prominent, lightText } from '../src/lib/music/color.ts';
 
 const row: Release = {
@@ -23,9 +23,9 @@ it('combines normalized search, membership and multiple formats', () => {
 it('keeps missing years last and wraps shelves without losing records', () => {
   expect(browse(records, all, 'year', true).map(r => r.id)).toEqual(['c','a','b']);
   expect(browse(records, all, 'year', false).map(r => r.id)).toEqual(['a','c','b']);
-  const rows = shelfRows(records, 50, false);
-  expect(rows.map(group => group.length)).toEqual([2,1]);
-  expect(rows.flat().map(item => item.record)).toEqual(records);
+  const rows = shelfRows(records, 50);
+  expect(rows.map(group => group.slots.length)).toEqual([2,1]);
+  expect(rows.flatMap(s => s.slots).map(item => item.record)).toEqual(records);
 });
 
 it('extracts prominent opaque colours and contrasts the lettering', () => {
@@ -33,4 +33,24 @@ it('extracts prominent opaque colours and contrasts the lettering', () => {
   expect(prominent(sample)).toEqual([81,20,30]);
   expect(lightText([81,20,30])).toBe(true);
   expect(lightText([235,228,220])).toBe(false);
+});
+
+it('packs matching formats and labelled groups once, preserving primary and secondary tags', () => {
+  const multiple = Array.from({length:90}, (_,i) => ({
+    ...row, status:'Wishlist' as const, id:'wish-' + i, artist:'Artist ' + Math.floor(i/3)
+  }));
+  const rows = shelfRows(multiple, 417, 'artist');
+  expect(new Set(rows.map(s => s.format)).size).toBe(2);
+  expect(new Set(rows.flatMap(s => s.slots.map(slot => slot.record.id))).size).toBe(90);
+  for (const shelf of rows) {
+    expect(shelf.slots[0].label).toBeTruthy();
+    expect(shelf.slots.every(s => s.record.format === 'CD' && displayFormat({...s.record}) === shelf.format)).toBe(true);
+    expect(shelf.slots.reduce((sum,s)=>sum+s.gap+s.width+(s.label?divider:0),0)).toBeLessThanOrEqual(417);
+  }
+  expect(groupName(row,'genres')).toBe('Pop');
+  expect(groupName(row,'styles')).toBe('Trip Hop');
+  expect(groupName(row,'title')).toBe('P');
+  expect(groupName(row,'year')).toBe('1990s');
+  expect(groupName(records[1],'genres')).toBe('Unknown');
+  expect(browse(records,all,'genres',true).at(-1)?.id).toBe('b');
 });

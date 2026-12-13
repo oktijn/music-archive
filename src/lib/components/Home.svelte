@@ -6,7 +6,7 @@
   import Listening from './Listening.svelte';
   import Completion from './Completion.svelte';
 
-  let { records, refresh }: { records:Release[]; refresh:()=>Promise<void> } = $props();
+  let { records, refresh, awake }: { awake:boolean; records:Release[]; refresh:()=>Promise<void> } = $props();
   const stats = $derived(summary(records));
   const meters = $derived([
     ['Owned releases',String(stats.owned.length)],['Unique artists',String(stats.artists)],
@@ -32,7 +32,7 @@
     </section>
     <Scope />
   </div>
-  <Listening />
+  <Listening {awake} />
   <Game records={stats.active}/>
   <Completion {records} {refresh} />
 </div>
