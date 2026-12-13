@@ -52,7 +52,7 @@
   {#if showing}
     <div role="listbox" id="albums" aria-label="Albums" bind:this={list}>
       {#each results as row,i (row.id)}
-        <button type="button" role="option" tabindex="-1" aria-selected={guess?.id === row.id}
+        <button type="button" role="option" tabindex="-1" aria-selected={cursor === i}
           class:current={cursor === i} id={'album-' + i}
           onmousedown={e => e.preventDefault()} onclick={() => choose(row)}>{label(row)}</button>
       {:else}<p>No matching album</p>{/each}

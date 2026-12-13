@@ -1,13 +1,21 @@
 <script lang="ts">
   import type { Release } from '../music/release.ts';
-  import { displayFormat } from '../music/browse.ts';
+  import { displayFormat } from '../music/formats.ts';
+  import { getFormats } from './formats.ts';
   import Artwork from './Artwork.svelte';
 
-  let { release, large = false }: { release: Release; large?: boolean } = $props();
+  let { release, large = false, shelved = false }: { release: Release; large?: boolean; shelved?: boolean } = $props();
+  const formats = getFormats();
+  const format = $derived(displayFormat(release, formats()));
 </script>
 
-<div class="package" class:vinyl={displayFormat(release) === 'Vinyl'} class:cd={displayFormat(release) === 'CD'}>
-  <div class="face"><Artwork {release} {large} eager /></div>
+<div class="package" class:vinyl={format === 'Vinyl'} class:cd={format === 'CD'} class:shelved>
+  <div class="face">
+    <Artwork {release} {large} eager={!shelved} />
+    {#if shelved}
+      <span class="sleeve-label">{release.artist}<strong>{release.title}</strong></span>
+    {/if}
+  </div>
 </div>
 
 <style>
@@ -27,4 +35,11 @@
     conic-gradient(#101010,#49494b 22%,#080808 31%,#141414 61%,#444 76%,#101010);
     box-shadow: inset 0 0 0 3px #0a0a0a,0 0 1px #aaa; }
   .vinyl .face { border-left: 2px solid #9997; box-shadow: 3px 1px 3px #000b; }
+  .sleeve-label {position:absolute;inset:auto 0 0;padding:8% 6%;background:#151412de;color:#e5d7ba;
+    font:12px/1.3 var(--sans);text-align:left;overflow-wrap:anywhere;max-height:85%;overflow:hidden}
+  .sleeve-label strong {display:block;font:italic 600 18px/1.2 Georgia,serif}
+  .face:has(:global(img)) .sleeve-label {display:none}
+  .shelved {height:100%;padding-right:0}
+  .shelved.vinyl::before {display:none}
+  .shelved.cd {padding-right:1.4%}
 </style>

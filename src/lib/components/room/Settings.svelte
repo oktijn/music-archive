@@ -58,7 +58,7 @@
         {#if i < 3}
           <div class="mini" class:amp={i === 0}>
             <div></div><div></div><div></div>
-            <strong>{names[i]}</strong>
+            <strong title={names[i]}>{names[i]}</strong>
           </div>
         {/if}
       {/each}
@@ -159,7 +159,7 @@
   .pair button:last-child {align-items:end}
   .pair button:hover,.pair button[aria-pressed=true] {outline:2px solid #dc943e;outline-offset:-1px;background:#d18b352a}
   .plus {color:#b99961;align-self:center;font:24px var(--mono)}
-  .sample {display:block;aspect-ratio:var(--ratio);height:min(95cqh, 96cqw / var(--ratio), 72cqh * var(--scale))}
+  .sample {display:block;flex:none;aspect-ratio:var(--ratio);height:min(95cqh, 96cqw / var(--ratio), 72cqh * var(--scale))}
   .eyebrow {color:var(--gold);margin:18px 0 9px}
   .choices,.views,.options {display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:7px}
   .inside button {border-radius:2px;font:12px/1.26 var(--sans)}
@@ -178,7 +178,9 @@
     .finishes {grid-template-columns:1fr;gap:0}
     .model {grid-template-columns:1fr .73fr 1fr .73fr 1fr .73fr 1fr}
     .mini {height:94px}
-    .mini strong {font-size:9px;overflow:hidden;text-overflow:ellipsis;display:block}
+    .mini strong {font:600 10px var(--sans);writing-mode:vertical-rl;transform:rotate(180deg);margin:auto}
+    .mini:not(.amp) {grid-template-rows:1fr 1fr 1fr auto}
+    .mini.amp {height:91px}
     .pair button {height:48px}
     .choices,.views {grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}
     .choices button>span {height:46px}

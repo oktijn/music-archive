@@ -72,6 +72,7 @@ h3 { font-size:18px; }
 .eyebrow { font:600 12px/1.4 var(--sans); letter-spacing:.14em; text-transform:uppercase; color:var(--muted); text-shadow:0 1px #000; }
 .section-head { display:flex; gap:var(--s4); align-items:center; flex-wrap:wrap; }
 .empty { padding:var(--inset); color:var(--muted); }
+[data-wall=white] main>.empty {color:#42392e}
 .notice { padding:14px; color:#ffe3d5; border-left:3px solid #ff8959; background:#442822; font-size:14px; }
 .link { font-size:13px; font-weight:600; color:var(--amber); }
 .link:hover { text-decoration:underline; text-underline-offset:3px; }

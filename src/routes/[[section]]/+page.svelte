@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { wishlistFormats } from '#lib/music/formats.ts';
+  import { setFormats } from '#lib/components/formats.ts';
   import Arrows from '#lib/components/room/Arrows.svelte';
   import Settings from '#lib/components/room/Settings.svelte';
   import { defaultRoom, visibleRoom, type RoomConfig, type RoomSnapshot } from '#lib/room/configuration.ts';
@@ -17,6 +19,8 @@
   const covers = setArtwork(new ArtworkCache());
   const title = $derived(data.section[0].toUpperCase() + data.section.slice(1));
   let records = $state.raw<Release[]>();
+  const formats = $derived(wishlistFormats(records ?? []));
+  setFormats(() => formats);
   let updated = $state<Date>();
   let busy = $state(false);
   let error = $state('');

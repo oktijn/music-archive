@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import { blankRelease, type Release } from '../src/lib/music/release.ts';
-import { browse, choices, displayFormat, divider, groupName, shelfRows } from '../src/lib/music/browse.ts';
+import { browse, choices, groupName } from '../src/lib/music/browse.ts';
+import { displayFormat, wishlistFormats } from '../src/lib/music/formats.ts';
+import { shelfRows } from '../src/lib/music/shelves.ts';
 import { prominent, lightText } from '../src/lib/music/color.ts';
 
 const row: Release = {
@@ -39,13 +41,14 @@ it('packs matching formats and labelled groups once, preserving primary and seco
   const multiple = Array.from({length:90}, (_,i) => ({
     ...row, status:'Wishlist' as const, id:'wish-' + i, artist:'Artist ' + Math.floor(i/3)
   }));
+  const formats = wishlistFormats(multiple);
   const rows = shelfRows(multiple, 417, 'artist');
   expect(new Set(rows.map(s => s.format)).size).toBe(2);
   expect(new Set(rows.flatMap(s => s.slots.map(slot => slot.record.id))).size).toBe(90);
   for (const shelf of rows) {
-    expect(shelf.slots[0].label).toBeTruthy();
-    expect(shelf.slots.every(s => s.record.format === 'CD' && displayFormat({...s.record}) === shelf.format)).toBe(true);
-    expect(shelf.slots.reduce((sum,s)=>sum+s.gap+s.width+(s.label?divider:0),0)).toBeLessThanOrEqual(417);
+    expect(shelf.plates[0].label).toBeTruthy();
+    expect(shelf.slots.every(s => s.record.format === 'CD' && displayFormat({...s.record}, formats) === shelf.format)).toBe(true);
+    expect(shelf.plates.reduce((sum,s)=>sum+s.width,0)).toBeLessThanOrEqual(417);
   }
   expect(groupName(row,'genres')).toBe('Pop');
   expect(groupName(row,'styles')).toBe('Trip Hop');
