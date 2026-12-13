@@ -20,11 +20,11 @@ export function groupName(row: Release, sort: Sort) {
   const value = primary(row, sort);
   if (!value) return 'Unknown';
   if (sort === 'year') return Math.floor(Number(value) / 10) * 10 + 's';
-  if (sort === 'title') {
+  if (sort === 'artist' || sort === 'title') {
     const title = String(value).trimStart().normalize('NFC');
     if (!title) return 'Unknown';
     if (/^[A-Za-z]/.test(title)) return title[0].toUpperCase();
-    return /^\p{Nd}/u.test(title) ? 'Numbers' : 'Symbols';
+    return /^\p{Nd}/u.test(title) ? '#' : '*';
   }
   return String(value);
 }

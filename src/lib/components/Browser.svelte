@@ -61,7 +61,7 @@
     </div>
   </div>
 </section>
-<Shelves records={shelves} groupBy={grouped ? sort : undefined} {open} {matches} />
+<Shelves records={shelves} {reverse} groupBy={grouped ? sort : undefined} {open} {matches} />
 
 <style>
   .square span {padding:0 5px}

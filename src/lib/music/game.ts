@@ -33,6 +33,12 @@ export function draw(pool: Release[], seen: string[]) {
   return choices[Math.floor(Math.random() * choices.length)];
 }
 
+export function artHint(attempt:number, ended:boolean) {
+  if (ended) return 'cover';
+  if (attempt >= 5) return 'blur';
+  return attempt >= 3 ? 'color' : 'hidden';
+}
+
 export function trackHint(list: Tracklist | null, album: string) {
   const titles = new Set(list?.media.flatMap(m => m.tracks.map(t => t.title.trim())).filter(Boolean));
   const name = normalize(album);

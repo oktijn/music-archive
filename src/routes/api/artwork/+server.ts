@@ -1,5 +1,6 @@
 import type { RequestHandler } from './$types';
 import { library } from '#lib/server/config.ts';
+import { artworkHint } from '#lib/server/artwork/hint.ts';
 import { artwork, cover } from '#lib/server/artwork/index.ts';
 import { boundedBytes, uploadLimit } from '#lib/server/artwork/storage.ts';
 
@@ -8,8 +9,11 @@ export const GET: RequestHandler = async ({ url }) => {
     const row = (await library().list()).find(row => row.id === url.searchParams.get('id'));
     if (!row) return new Response(null, { status: 404 });
     const version = (await artwork.versions([row]))[row.id];
-    const bytes = url.searchParams.has('original') && version.startsWith('local-')
-      ? await artwork.read(row.id) : await cover(row, version, url.searchParams.has('large'));
+    const hint = url.searchParams.get('hint');
+    if (hint !== null && hint !== 'color' && hint !== 'blur') return new Response(null,{status:400});
+    const source = !hint && url.searchParams.has('original') && version.startsWith('local-')
+      ? await artwork.read(row.id) : await cover(row, version, !hint && url.searchParams.has('large'));
+    const bytes = source && hint ? await artworkHint(source,hint) : source;
     if (!bytes) return new Response(null, { status: 404 });
     return new Response(new Uint8Array(bytes), { headers: {
       'Content-Type': 'image/webp',

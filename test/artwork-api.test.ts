@@ -37,6 +37,14 @@ it('checks upload origin and revision and serves the replacement at both sizes',
       expect(result.headers.get('Cache-Control')).toContain('immutable');
       expect(await sharp(await result.arrayBuffer()).metadata()).toMatchObject({ format: 'webp', width });
     }
+    url.searchParams.set('original','');
+    for (const [hint,width] of [['color',1],['blur',7]] as const) {
+      url.searchParams.set('hint',hint);
+      const response = await GET({ url } as Parameters<typeof GET>[0]);
+      expect(await sharp(await response.arrayBuffer()).metadata()).toMatchObject({width,height:width});
+    }
+    url.searchParams.set('hint','unknown');
+    expect((await GET({ url } as Parameters<typeof GET>[0])).status).toBe(400);
   } finally {
     vi.doUnmock('$app/env/private');
     await rm(root, { recursive: true, force: true });

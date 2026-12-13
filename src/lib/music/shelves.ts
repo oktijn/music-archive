@@ -11,170 +11,137 @@ export interface Slot {
   width: number;
   height: number;
 }
-interface Plate { label:string; left:number; width:number }
 export interface Shelf {
   format:string;
   height:number;
   slots:Slot[];
-  plates:Plate[];
+  label:string;
   stackEligible:boolean;
 }
 
 export const batchSize = 120;
 const leanSpace = 12;
-const maxGroups = 5;
 const thickness = (record:Release, vinyl:boolean) => vinyl ? 18 + hashName(record.id) % 6 : 25;
-const plateWidth = (label:string) => label ? Math.min(175, Math.max(60, label.length * 7 + 24)) : 0;
+const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ#*';
 
-function batches(records: Release[], formats: Formats, groupBy?:Sort) {
-  const batches = new Map<string, Map<string, Release[]>>();
+function batches(records: Release[], formats: Formats, groupBy:Sort | undefined, reverse:boolean) {
+  const batches = new Map<string,Release[]>();
   for (const record of records) {
     const format = displayFormat(record,formats);
-    const groups = batches.get(format) ?? new Map<string,Release[]>();
-    const label = groupBy ? groupName(record,groupBy) : '';
-    const group = groups.get(label) ?? [];
+    const group = batches.get(format) ?? [];
     group.push(record);
-    groups.set(label, group);
-    batches.set(format, groups);
+    batches.set(format, group);
+  }
+  // Keep the catalogue's sort order inside each initial, including accented and numeric titles.
+  if (groupBy === 'artist' || groupBy === 'title') {
+    const rank = (r:Release) => {
+      const index = alphabet.indexOf(groupName(r,groupBy));
+      return index < 0 ? Infinity : reverse ? -index : index;
+    };
+    for (const batch of batches.values()) batch.sort((a,b) => rank(a) - rank(b));
   }
   return [...batches].sort(([a],[b]) => collator.compare(a,b));
 }
 
-// Each group reserves enough width for both its plate and its physical contents.
-interface Segment {
-  label:string;
-  slots:Slot[];
-  used:number;
-  width:number;
+function plate(slots:Slot[], sort?:Sort) {
+  if (!sort) return '';
+  const names = [...new Set(slots.map(s => groupName(s.record,sort)))];
+  if (sort === 'artist' || sort === 'title') {
+    return names.length > 1 ? names[0] + '–' + names.at(-1) : names[0];
+  }
+  return names.join(' · ');
 }
-interface Plan {
-  format:string;
-  height:number;
+
+interface Plan extends Shelf {
   cover:number;
   remaining:number;
-  segments:Segment[];
-  stackEligible:boolean;
   page:number;
 }
 
-function pack(format:string, groups:Map<string,Release[]>, width:number, plans:Plan[], sequence:{eligible:number}) {
+function pack(format:string, records:Release[], width:number, plans:Plan[], sequence:{eligible:number}, sort?:Sort) {
   const vinyl = format === 'Vinyl';
   const compact = width < 445;
   const height = vinyl ? (compact ? 305 : 342) : (compact ? 196 : 206);
   const cover = vinyl ? height : Math.floor(height / .902);
-  let count = 0;
-  const newPlan = ():Plan => ({
-    format, height, cover, remaining:width, segments:[], stackEligible:false, page:Math.floor(count / batchSize)
-  });
-  let plan = newPlan();
-  // Two of every five eligible rows. Ineligible rows never advance the sequence.
-  for (const [label,records] of groups) {
-    let i = 0;
-    const minWidth = Math.min(width,plateWidth(label));
-    while (i < records.length) {
-      if (plan.segments.length === maxGroups ||
-          plan.remaining < Math.max(minWidth,thickness(records[i],vinyl))) {
-        plans.push(plan);
-        plan = newPlan();
+  const widths = records.map(r => thickness(r,vinyl));
+  const names = records.map(r => sort ? groupName(r,sort) : '');
+  const unknown = names.indexOf('Unknown');
+  let i = 0;
+  while (i < records.length) {
+    const end = i < unknown ? unknown : records.length;
+    const page = Math.floor(i / batchSize);
+    const slots:Slot[] = [];
+    let used = 0;
+    const size = Math.min(end-i-Number(width >= cover*2), (vinyl ? 7 : 5) + hashName(records[i].id) % 3);
+    // Don't split a complete range just to display a stack.
+    const fits = sort && (end-i)*18 <= width && widths.slice(i,end).reduce((a,b)=>a+b,0) <= width;
+    const stackEligible = end-i >= 3 && width >= cover && (!fits || cover + widths.slice(i+size,end).reduce((a,b)=>a+b,0) <= width);
+    if (stackEligible && [0,3].includes(sequence.eligible++ % 5)) {
+      let bottom = 0;
+      for (let j = 0; j < size; j++,i++) {
+        slots.push({record:records[i],orientation:'stack',width:cover,height:widths[i],left:0,bottom});
+        bottom += widths[i];
       }
-      const start = i;
-      const segment:Segment = {label,slots:[],used:0,width:0};
-      if (!plan.stackEligible && records.length - i >= 3 && plan.remaining >= cover) {
-        plan.stackEligible = true;
-        const index = sequence.eligible++ % 5;
-        const stack = index === 0 || index === 3;
-        if (stack) {
-          const spare = plan.remaining >= cover * 2 ? 1 : 0;
-          const stackSize = Math.min(records.length - i - spare, (vinyl ? 7 : 5) + hashName(records[i].id) % 3);
-          let bottom = 0;
-          for (let j = 0; j < stackSize; j++) {
-            const record = records[i++];
-            const edge = thickness(record,vinyl);
-            segment.slots.push({record,orientation:'stack',width:cover,height:edge,left:0,bottom});
-            bottom += edge;
-          }
-          segment.used = cover;
-        }
-      }
-      while (i < records.length) {
-        const record = records[i];
-        const size = thickness(record,vinyl);
-        if (segment.used + size > plan.remaining) break;
-        segment.slots.push({record,orientation:'upright',width:size,height,left:segment.used,bottom:0});
-        segment.used += size;
-        i++;
-      }
-      count += i - start;
-      segment.width = Math.max(segment.used,minWidth);
-      plan.segments.push(segment);
-      plan.remaining -= segment.width;
+      used = cover;
     }
+    let boundary = 0;
+    while (i < end && used + widths[i] <= width) {
+      if (used >= width*.75 && names[i-1] !== names[i]) boundary = slots.length;
+      slots.push({record:records[i],orientation:'upright',width:widths[i],height,left:used,bottom:0});
+      used += widths[i++];
+    }
+    // Prefer a whole classification when it costs less than a quarter of a board.
+    if (i < end && boundary && names[i-1] === names[i]) {
+      used = slots[boundary].left;
+      i -= slots.length - boundary;
+      slots.length = boundary;
+    }
+    plans.push({format,height,cover,page,remaining:width-used,slots,label:plate(slots,sort),stackEligible});
   }
-  if (plan.segments.length) plans.push(plan);
-}
-
-function expand(plan:Plan, segment:Segment, extra:number) {
-  segment.used += extra;
-  plan.remaining -= Math.max(0,segment.used - segment.width);
-  segment.width = Math.max(segment.used,segment.width);
 }
 
 function displayCovers(plans:Plan[], grouped:boolean, hasCover:(record:Release)=>boolean) {
   const candidates = [];
   for (const plan of plans) {
-    for (const segment of plan.segments) {
-      // Prefer a known cover at the end of the run. Never change layout as images decode.
-      const fits = (s:Slot) => s.orientation === 'upright' &&
-        segment.used - s.width + plan.cover <= segment.width + plan.remaining;
-      const slot = segment.slots.findLast(s => fits(s) && hasCover(s.record)) ?? segment.slots.findLast(fits);
-      if (!slot) continue;
-      const rank = hashName('display:' + slot.record.id);
-      candidates.push({plan,segment,slot,rank,known:Number(hasCover(slot.record))});
-    }
+    const fits = (s:Slot) => s.orientation === 'upright' && plan.cover - s.width <= plan.remaining;
+    const slot = plan.slots.findLast(s => fits(s) && hasCover(s.record)) ?? plan.slots.findLast(fits);
+    if (!slot) continue;
+    candidates.push({plan,slot,rank:hashName('display:' + slot.record.id),known:Number(hasCover(slot.record))});
   }
   candidates.sort((a,b) => a.plan.page-b.plan.page || b.known-a.known || a.rank-b.rank);
-  const chosen = new Set<Plan>();
-  for (const {plan,segment,slot,rank} of candidates) {
-    if (chosen.size >= Math.max(1,Math.floor(plans.length / (grouped ? 14 : 6)))) break;
-    if (chosen.has(plan) || (chosen.size && rank / 2**32 >= (grouped ? .018 : .12))) continue;
-    const extra = plan.cover - slot.width;
-    expand(plan,segment,extra);
-    for (const next of segment.slots) if (next.left > slot.left) next.left += extra;
+  const count = grouped ? Math.ceil(candidates.length * .65) : Math.max(1,Math.floor(plans.length / 6));
+  for (const {plan,slot,rank} of candidates.slice(0,count)) {
+    if (!grouped && plan !== candidates[0].plan && rank / 2**32 >= .12) continue;
+    plan.remaining -= plan.cover - slot.width;
     slot.orientation = 'front';
     slot.width = plan.cover;
-    chosen.add(plan);
   }
 }
 
 function position(plan:Plan):Shelf {
-  const {format,height,stackEligible} = plan;
-  const slots:Slot[] = [];
-  const plates:Plate[] = [];
+  const {format,height,stackEligible,slots,label} = plan;
   let left = 0;
-  for (const segment of plan.segments) {
-    let shift = 0;
-    for (const [i,slot] of segment.slots.entries()) {
-      if (slot.orientation === 'upright' && segment.slots[i-1]?.orientation === 'upright'
-          && hashName(slot.record.id) % 13 === 0 && segment.used + leanSpace <= segment.width + plan.remaining) {
-        expand(plan,segment,leanSpace);
-        shift += leanSpace;
-        slot.orientation = 'slant';
-      }
-      slot.left += left + shift;
-      slots.push(slot);
+  for (const [i,slot] of slots.entries()) {
+    if (slot.orientation === 'upright' && slots[i-1]?.orientation === 'upright'
+        && hashName(slot.record.id) % 13 === 0 && plan.remaining >= leanSpace) {
+      plan.remaining -= leanSpace;
+      left += leanSpace;
+      slot.orientation = 'slant';
     }
-    if (segment.label) plates.push({label:segment.label,left,width:segment.width});
-    left += segment.width;
+    if (!slot.bottom) {
+      slot.left = left;
+      left += slot.width;
+    }
   }
-  return {format,height,stackEligible,slots,plates};
+  return {format,height,stackEligible,slots,label};
 }
 
 export function shelfRows(records:Release[], width:number, groupBy?:Sort, formats:Formats = wishlistFormats(records),
-  hasCover = (record:Release) => Boolean(record.artwork)) {
+  hasCover = (record:Release) => Boolean(record.artwork), reverse = false) {
   if (width < 25) return [];
   const plans:Plan[] = [];
   const sequence = {eligible:0};
-  for (const [format,groups] of batches(records,formats,groupBy)) pack(format,groups,width,plans,sequence);
+  for (const [format,batch] of batches(records,formats,groupBy,reverse)) pack(format,batch,width,plans,sequence,groupBy);
   displayCovers(plans,Boolean(groupBy),hasCover);
   return plans.map(position);
 }

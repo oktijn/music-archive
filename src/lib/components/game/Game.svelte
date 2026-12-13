@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { albumId, eligible, draw, initialScore, outcome, points, readScore, scoreAfter, scoreKey, trackHint } from '../../music/game.ts';
+  import { getArtwork } from '../artwork.svelte.ts';
+  import { artHint, albumId, eligible, draw, initialScore, outcome, points, readScore, scoreAfter, scoreKey, trackHint } from '../../music/game.ts';
   import type { Release } from '../../music/release.ts';
   import { getTracks } from '../tracks.ts';
   import Artwork from '../Artwork.svelte';
@@ -19,6 +20,9 @@
   const pool = $derived(eligible(records, owned, wishlist));
   const attempt = $derived(guesses.length + Number(result === null));
   const stage = $derived(result === null ? attempt : points.length);
+  const artwork = getArtwork();
+  const hint = $derived(artHint(attempt,result !== null));
+  let failedHint = $state('');
   const showTracks = $derived(stage >= 3);
   const fixed = $derived(guesses.length > 0 && result === null);
 
@@ -67,7 +71,7 @@
   });
 </script>
 
-<section class="instrument">
+<section class="instrument game">
   <header>
     <h2>Guess the album</h2>
     <div class="sources">
@@ -79,8 +83,17 @@
   </header>
   {#if round}
     <div class="screen">
-      <div class="cover" class:blurred={stage === 3 || stage === 4}>
-        {#if stage >= 3}<Artwork release={round} eager />{:else}<span>?</span>{/if}
+      <div class="cover">
+        {#if hint === 'cover'}<Artwork release={round} eager />
+        {:else if hint === 'hidden'}<span>?</span>
+        {:else}
+          {@const url = artwork.url(round.id) + '&hint=' + hint}
+          {#if failedHint === url}<small>Artwork unavailable</small>
+          {:else}
+            <img class:blurred={hint === 'blur'} src={url} draggable="false" onerror={()=>failedHint=url}
+              alt={hint === 'blur' ? 'Defocused cover' : 'Dominant cover color'} />
+          {/if}
+        {/if}
       </div>
       <div class="clues" aria-live="polite">
         {#if result !== null}
@@ -123,14 +136,16 @@
     padding:18px;display:grid;grid-template-columns:clamp(125px,15vw,184px) minmax(0,1fr) 24%;align-items:center;gap:var(--gap)}
   .cover {aspect-ratio:1;overflow:hidden;pointer-events:none;background:#191e1b;box-shadow:var(--bezel)}
   .cover span {display:grid;height:100%;place-content:center;color:#696e63;font:italic 68px Georgia,serif}
-  .blurred :global(.art) {filter:blur(16px);transform:scale(1.38)}
+  .cover img {width:100%;height:100%;display:block}
+  .cover small {display:grid;height:100%;place-content:center;text-align:center}
+  .blurred {filter:blur(16px);transform:scale(1.38)}
   .clues {font:14px/1.55 var(--mono);overflow-wrap:anywhere}
   .eyebrow,h3 {color:var(--amber);margin-bottom:10px}
   b {color:#b4d7cb;font-weight:400;display:inline-block;width:64px}
   ol {padding:0;margin:0;list-style:none;font:12px var(--mono);color:var(--muted)}
   li {display:flex;align-items:center;gap:10px;padding:6px;border-bottom:var(--rule)}
-  .current,.score {color:var(--amber)}
-  .score {font:13px/1.6 var(--mono);text-shadow:0 2px 3px #000}
+  .current {color:var(--amber)}
+  .score,.instrument > p {font:600 13px/1.6 var(--mono);color:#322f29;text-shadow:0 1px #fff8}
   @media(max-width:850px){
     .screen {grid-template-columns:105px 1fr;padding:12px}
     ol {grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}

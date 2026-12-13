@@ -40,7 +40,7 @@
   }
 </script>
 
-<section class="instrument">
+<section class="instrument mounted">
   <header><h2>Catalogue notes</h2><span>Complete missing metadata</span></header>
   {#if row}
     {#key row.id}
@@ -48,7 +48,7 @@
         <div class="art"><Package release={row}/></div>
         <form oninput={() => frozen = row} onsubmit={e => {e.preventDefault();save(e.currentTarget,row)}}>
           <h3>{row.artist} — {row.title}</h3>
-          <p>{row.status} · {row.format ?? 'Unknown format'}</p>
+          <p>{row.status}{row.status === 'Owned' ? ' · ' + (row.format ?? 'Unknown format') : ''}</p>
           <div class="fields">
             {#each manualFields.filter(key => missing(row!,key)) as key}
               {#if key === 'genres' || key === 'styles'}
@@ -74,7 +74,6 @@
 </section>
 
 <style>
-  .work:has(:global([aria-expanded=true])) {padding-bottom:min(130px,24vh)}
   .work {display:grid;grid-template-columns:minmax(110px,185px) 1fr;align-items:center;gap:var(--gap)}
   .fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:15px}
   button {margin-right:8px}

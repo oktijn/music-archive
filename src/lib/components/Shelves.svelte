@@ -9,17 +9,17 @@
   import Package from './Package.svelte';
   import Spine from './Spine.svelte';
 
-  let { records, groupBy, open, matches }: {
-    records: Release[]; groupBy?: Sort; open: (release: Release) => void; matches: Set<string> | null;
+  let { records, groupBy, open, matches, reverse }: {
+    records: Release[]; groupBy?: Sort; reverse:boolean; open: (release: Release) => void; matches: Set<string> | null;
   } = $props();
   let width = $state(0);
   let limit = $state(batchSize);
   const artwork = getArtwork();
   const formats = getFormats();
   const shelves = $derived(shelfRows(records, width, groupBy, formats(),
-    row => Boolean(row.artwork || artwork.versions[row.id]?.startsWith('local-'))));
+    row => Boolean(row.artwork || artwork.versions[row.id]?.startsWith('local-')),reverse));
   const rows = $derived.by(():Shelf[] => {
-    if (!shelves.length) return [{ format:'CD', height:206, slots:[], plates:[], stackEligible:false }];
+    if (!shelves.length) return [{ format:'CD', height:206, slots:[], label:'', stackEligible:false }];
     if (records.length <= limit) return shelves;
     const counts = new Map<string, number>();
     return shelves.filter(row => {
@@ -65,9 +65,6 @@
       <div class="bay" style:--height={row.height + 'px'}
         role="group" aria-label={row.format + ' shelf ' + (index+1)} style:--grain={(index*43)%100 + '%'}>
         <div class="side left"></div><div class="side right"></div>
-        {#each row.plates.slice(1) as plate}
-          <i class="divider" style:left={plate.left + 'px'}></i>
-        {/each}
         {#each row.slots as slot (slot.record.id)}
           {@const record = slot.record}
           <Spine {slot} tall={vinyl} active={active?.id === record.id} match={matches?.has(record.id)}
@@ -75,11 +72,8 @@
         {/each}
         {#if !records.length && !index}<p>No releases in this view.</p>{/if}
       </div>
-      <div class="board" class:labelled={row.plates.length} class:floating={row.format === 'CD' && index < rows.length - 1}>
-        {#each row.plates as plate}
-          <span class="plate" title={plate.label} style:left={plate.left + 'px'}
-            style:width={plate.width + 'px'}>{plate.label}</span>
-        {/each}
+      <div class="board" class:labelled={row.label} class:floating={row.format === 'CD' && index < rows.length - 1}>
+        {#if row.label}<span class="plate" title={row.label}>{row.label}</span>{/if}
       </div>
     {/each}
     {#if shelves.length > rows.length}
@@ -121,22 +115,20 @@
   .bay {--depth:18px;position:relative;display:flex;align-items:end;isolation:isolate;
     height:calc(var(--height) + 32px);flex:none;content-visibility:auto;
     background:linear-gradient(#130e0af0,#170e09a8 34%,#18100870 77%,#221a1399),var(--wood);
-    background-position:center,center var(--grain);background-size:auto,125% auto;
+    background-position:center,center var(--grain);background-size:auto,125% auto}
+  .bay:after {content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
     box-shadow:inset 0 15px 25px 6px #000a,inset 0 -12px 26px #0007,inset 0 0 5px #000}
   .bay:before {content:'';position:absolute;inset:auto 0 0;height:var(--depth);z-index:-1;
     background:linear-gradient(#100a0790,#1a120c33),var(--wood)}
   .side {position:absolute;z-index:-1;inset:0 auto 0 0;width:var(--depth);
     background:linear-gradient(90deg,#21171055,#0c0705ca),var(--wood);
-    clip-path:polygon(0 0,100% var(--depth),100% calc(100% - var(--depth)),0 100%)}
+    clip-path:polygon(0 0,100% 0,100% calc(100% - var(--depth)),0 100%)}
   .right {left:auto;right:0;transform:scaleX(-1);filter:brightness(.65)}
-  .divider {position:absolute;bottom:0;height:calc(var(--height) + 10px);width:4px;transform:translateX(-2px);
-    background:linear-gradient(90deg,#251b12,#c8aa77 45%,#564029);box-shadow:2px 1px 5px #000a;
-    border-radius:2px 2px 0 0;z-index:2;pointer-events:none}
   .board {height:var(--edge);background:var(--timber);box-shadow:var(--join);flex:none;
     position:relative;border-radius:1px}
   .floating {height:13px;box-shadow:var(--join),0 6px 8px #000c;z-index:1}
   .board.labelled {height:32px}
-  .plate {position:absolute;top:5px;height:22px;max-width:175px;border-inline:3px solid transparent;
+  .plate {position:absolute;top:5px;height:22px;left:50%;transform:translateX(-50%);min-width:min(100%,82px);max-width:98%;width:max-content;border-inline:3px solid transparent;
     background:linear-gradient(#e0c58e,#b19463 85%,#785f3c) padding-box;color:#271c0f;
     box-shadow:inset 0 1px #ffedc5,inset 0 -1px #342815;
     font:bold 12px/22px var(--sans);text-shadow:0 1px #f6e5bb80;text-align:center;padding:0 5px;
@@ -151,10 +143,16 @@
   .stand {--sticky:clamp(12px,12vh,130px);--ledge-y:clamp(205px,21vw,322px);--caption:118px;--lip:16px;position:relative;align-self:stretch}
   /* Stop at the ledge center when either the stand or the document runs out of scroll. */
   .rail {--center:calc(var(--ledge-y) + var(--lip)/2);position:absolute;top:var(--center);
-    bottom:max(calc(var(--caption) + var(--lip)/2),calc(100svh - var(--base) - var(--toe) - var(--sticky) - var(--center)));
-    left:15%;width:7px;border-radius:2px;
+    bottom:max(calc(var(--caption) + var(--lip)/2),calc(100cqh - var(--base) - var(--toe) - var(--sticky) - var(--center)));
+    left:15%;width:7px;container:travel / size}
+  @container travel (height > 18px) {
+    .rail:before {content:'';position:absolute;inset:0;border-radius:2px;
     background:repeating-linear-gradient(transparent 0 11px,#211c17 11px 16px) center / 2px 100% no-repeat,
       linear-gradient(90deg,#453e35,#c8c0b3 30%,#827a6f 84%,#423c32);box-shadow:2px 1px 4px #160d0644}
+    .rail:after {content:'';position:absolute;inset:-5px -4px;--stop:radial-gradient(circle,#382d20 1px,#c7beb0 2px,#625a4f 4px,#302820 80%);
+      background:var(--stop) top/100% 10px no-repeat,var(--stop) bottom/100% 10px no-repeat;
+      filter:drop-shadow(1px 2px 2px #1c120755)}
+  }
   .second {left:auto;right:15%}
   aside {position:sticky;top:var(--sticky);z-index:3}
   .rest {position:relative;display:grid;justify-items:center;align-items:end;

@@ -1,6 +1,26 @@
 import { expect, it } from 'vitest';
 import { blankRelease, type Release } from '../src/lib/music/release.ts';
-import { draw, eligible, initialScore, outcome, readScore, scoreAfter, trackHint } from '../src/lib/music/game.ts';
+import sharp from 'sharp';
+import { artworkHint } from '../src/lib/server/artwork/hint.ts';
+import { artHint, draw, eligible, initialScore, outcome, readScore, scoreAfter, trackHint } from '../src/lib/music/game.ts';
+
+it('never offers unblurred artwork in an active round', () => {
+  expect([1,2,3,4,5,6].map(n=>artHint(n,false))).toEqual(['hidden','hidden','color','color','blur','blur']);
+  expect(artHint(1,true)).toBe('cover');
+  expect(artHint(6,true)).toBe('cover');
+});
+
+it('reduces prominent lettering and complex designs to a single pixel and a defocused miniature', async () => {
+  for (const design of ['<text x="0" y="130" font-size="94" fill="white">TITLE</text>',
+    Array.from({length:140},(_,i)=>'<circle cx="'+i*37%256+'" cy="'+i*73%256+'" r="14" fill="rgb('+i+',50,215)"/>').join('')]) {
+    const source = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#932208"/>'+design+'</svg>');
+    const sample = await artworkHint(source,'color');
+    const blurred = await artworkHint(source,'blur');
+    expect(await sharp(sample!).metadata()).toMatchObject({width:1,height:1});
+    expect(await sharp(blurred!).metadata()).toMatchObject({width:7,height:7});
+    expect(new Set(await sharp(blurred!).greyscale().raw().toBuffer()).size).toBeGreaterThan(1);
+  }
+});
 
 const row: Release = { ...blankRelease('Owned'), id:'a', deletedAt:null, artist:'One',
   title:'Same title', year:2004, genres:['Jazz'], groupId:'group' };

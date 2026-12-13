@@ -18,9 +18,9 @@ it('classifies the first NFC character after whitespace, keeping only ASCII lett
     expect(initial('  ' + letter + 'est')).toBe(letter.toUpperCase());
   }
   for (const symbol of ['Æ','ア','あ','攻','.','†','É','E\u0301','☀️','😶','Ⅲ','Ａ']) {
-    expect(initial('\t' + symbol + ' abc')).toBe('Symbols');
+    expect(initial('\t' + symbol + ' abc')).toBe('*');
   }
-  for (const number of ['١',' 0','９','𝟚']) expect(initial(number + 'abc')).toBe('Numbers');
+  for (const number of ['١',' 0','９','𝟚']) expect(initial(number + 'abc')).toBe('#');
   expect(initial(' \n ')).toBe('Unknown');
 });
 
@@ -46,8 +46,7 @@ it('reserves real horizontal and vertical space and never duplicates or hides re
       const ids = shelves.flatMap(s=>s.slots.map(slot=>slot.record.id));
       expect(ids.sort()).toEqual(records.map(r=>r.id).sort());
       for (const row of shelves) {
-        expect(row.plates.length).toBeLessThanOrEqual(5);
-        expect(row.plates.reduce((n,p)=>n+p.width,0)).toBeLessThanOrEqual(width);
+        expect(Boolean(row.label)).toBe(Boolean(key));
         let right = 0, top = 0;
         for (const slot of row.slots) {
           expect(slot.record.format).toBe(row.format);
@@ -68,10 +67,20 @@ it('reserves real horizontal and vertical space and never duplicates or hides re
   }
 });
 
-it('uses a sparse front display, five-group limit and a stack cadence per eligible row', () => {
-  const grouped = shelfRows(catalogue(120),1500,'artist');
-  expect(grouped[0].plates).toHaveLength(5);
-  expect(grouped.flatMap(row=>row.slots).filter(s=>s.orientation === 'front')).toHaveLength(1);
+it('merges initial ranges by capacity, ordering numbers then symbols, and keeps unknown data separate', () => {
+  const rows:Release[] = catalogue(6).map((r,i) => ({...r,format:'CD',title:['†','1','C','W','D','A'][i]}));
+  const labels = (width:number,reverse = false) => shelfRows(rows,width,'title',undefined,undefined,reverse).map(r=>r.label);
+  expect(labels(150)).toEqual(['A–*']);
+  expect(labels(125)).toEqual(['A–#','*']);
+  expect(labels(100,true)).toEqual(['*–D','C–A']);
+  expect(shelfRows(rows.map((r,i)=>({...r,genres:i<3 ? ['Pop','Blues'] : i<5 ? ['Rock'] : []})),600,'genres')
+    .map(r=>r.label)).toEqual(['Pop · Rock','Unknown']);
+  const sparse = shelfRows(catalogue(30),1500,'artist');
+  expect(sparse).toHaveLength(2);
+  expect(sparse.map(row=>row.slots.some(s=>s.orientation==='front'))).toEqual([true,true]);
+});
+
+it('preserves stack cadence, slants and sparse front displays on ungrouped shelves', () => {
   const rows = shelfRows(catalogue(1800),650);
   const count = rows.filter(r=>r.stackEligible).length;
   const stacks = rows.filter(row=>row.slots.some(s=>s.orientation === 'stack')).length;

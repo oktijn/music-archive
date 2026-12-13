@@ -46,9 +46,8 @@ it('packs matching formats and labelled groups once, preserving primary and seco
   expect(new Set(rows.map(s => s.format)).size).toBe(2);
   expect(new Set(rows.flatMap(s => s.slots.map(slot => slot.record.id))).size).toBe(90);
   for (const shelf of rows) {
-    expect(shelf.plates[0].label).toBeTruthy();
+    expect(shelf.label).toBeTruthy();
     expect(shelf.slots.every(s => s.record.format === 'CD' && displayFormat({...s.record}, formats) === shelf.format)).toBe(true);
-    expect(shelf.plates.reduce((sum,s)=>sum+s.width,0)).toBeLessThanOrEqual(417);
   }
   expect(groupName(row,'genres')).toBe('Pop');
   expect(groupName(row,'styles')).toBe('Trip Hop');

@@ -16,7 +16,7 @@
 
 <h1 class="sr-only">Music Archive</h1>
 <div class="rack">
-  <div class="amplifier">
+  <div class="amplifier mounted">
     <section class="meters" aria-label="Archive summary">
       {#each meters as [label,value],i}
         <div class="meter">
@@ -44,12 +44,18 @@
     background:linear-gradient(#000c,transparent 45%),linear-gradient(90deg,#111,#858583 15%,#d1cdc0 32%,#575654 70%,#181716);
     border-block:5px solid #1b1a1a;border-radius:0 0 6px 6px;box-shadow:0 4px 7px #000b}
   .rack:after {left:auto;right:5%}
-  .amplifier,.rack :global(.instrument) {position:relative;padding:var(--inset);background:var(--silver);
+  .amplifier,.rack :global(.instrument) {position:relative;padding:var(--inset);background:var(--metal);
     box-shadow:inset 0 2px 2px #fff9,inset 0 -3px 4px #09090885,0 1px 5px 2px #0e0b07bb}
-  .amplifier:before,.amplifier:after {content:'';position:absolute;left:9px;top:10px;width:9px;height:9px;
-    border-radius:50%;background:linear-gradient(125deg,#ddd 42%,#353534 43% 59%,#aaa 60%);
-    box-shadow:0 1px 1px white,0 0 0 1px #34343388}
-  .amplifier:after{left:auto;right:9px;transform:rotate(85deg)}
+  .rack :global(.mounted)::before,.rack :global(.mounted)::after {
+    content:'';position:absolute;inset:calc(var(--inset)*.33) auto auto calc(var(--inset)*.33);
+    width:calc(100% - var(--inset)*.66);height:10px;pointer-events:none;
+    --head:radial-gradient(circle,transparent 4px,#171813 4.5px 5px,transparent 5px);
+    --slot:linear-gradient(125deg,#d2cec5,#999584 42%,#353534 43% 55%,#ddd9cf 56%,#7b796f);
+    background:var(--head) left,var(--head) right,var(--slot) left,var(--slot) right;
+    background-repeat:no-repeat;background-size:10px 10px;
+    mask:radial-gradient(circle,#000 5px,transparent 5px) left/10px 10px no-repeat,
+      radial-gradient(circle,#000 5px,transparent 5px) right/10px 10px no-repeat}
+  .rack :global(.mounted)::after {top:auto;bottom:calc(var(--inset)*.33);transform:scaleX(-1)}
   .meters {background:var(--glass);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
     box-shadow:var(--bezel);border-radius:5px;border:5px solid #252423}
   .meter {padding:15px clamp(13px,2vw,30px);position:relative}
@@ -57,14 +63,15 @@
   .meter h2 {font-size:11px;color:#d5c9b2;letter-spacing:.14em}
   .amount {display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:8px}
   small {font:11px var(--mono);color:#c3b39d}
-  .rack :global(.instrument) {background:var(--metal);border-top:12px solid #141210}
+  .rack :global(.game) {background:var(--silver)}
+  .rack :global(.instrument) {border-top:12px solid #141210}
   .rack :global(.instrument header) {display:flex;align-items:center;justify-content:space-between;gap:12px;
     margin-bottom:18px;color:var(--gold);text-shadow:0 2px 1px #060706}
   .rack :global(.instrument header h2) {font:italic 600 23px Georgia,serif}
   .rack :global(.instrument header span) {font:12px var(--mono);color:var(--muted);text-align:right}
+  .rack :global(.game header h2) {color:#302d27;text-shadow:0 1px #fff9}
   @media(max-width:700px){
     .rack {padding-inline:7px}
-    .amplifier:before,.amplifier:after{display:none}
     .meters {grid-template-columns:repeat(2,minmax(0,1fr))}
     .meter {padding:12px}
     .meter h2 {font-size:10px;letter-spacing:.08em}
