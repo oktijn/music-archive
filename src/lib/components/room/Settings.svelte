@@ -3,12 +3,15 @@
   import { decoration, decorations, floors, interiorImage, locations, views, walls, type Level } from '../../room/catalogue.ts';
   import Profile from './Profile.svelte';
   import { miniatures } from '../../room/miniatures.ts';
-  import { changed, type Preferences, type Profile as Account, compatible, ownedArtwork, type RoomConfig } from '../../room/configuration.ts';
+  import type {Setup as Preferences,Account} from '../../room/account.ts';
+  import {baseboards,defaultTrim,type Module} from '../../room/modules.ts';
+  import Modules from './Modules.svelte';
+  import { compatible, ownedArtwork, type RoomConfig } from '../../room/configuration.ts';
   import type { Release } from '../../music/release.ts';
   import Decoration from './Decoration.svelte';
 
-  let { config, profile, records, save, close, busy, error, updated, refreshing, refresh }: {
-    config:RoomConfig;profile:Account;records:Release[];save:(preferences:Preferences)=>void;
+  let { config, profile, modules, records, save, close, busy, error, updated, refreshing, refresh }: {
+    config:RoomConfig;profile:Account;modules:Module[];records:Release[];save:(preferences:Preferences)=>void;
     close:()=>void;busy:boolean;error:string;updated?:Date;refreshing:boolean;refresh:()=>void
   } = $props();
 
@@ -17,10 +20,11 @@
   let account = $state(untrack(()=>structuredClone(profile)));
   let tab = $state(0);
   let reading = $state(false);
-  let tabs:HTMLDivElement;
+  let list=$state(untrack(()=>[...modules]));
   let dialog: HTMLDialogElement;
   let draft = $state(untrack(() => structuredClone(config)));
-  const dirty = $derived(changed({config,profile},{config:draft,profile:account}));
+  const trim=$derived(draft.trim??defaultTrim(draft.wall));
+  const dirty = $derived(JSON.stringify({config,profile,modules})!==JSON.stringify({config:draft,profile:account,modules:list}));
   let index = $state(0);
   let level = $state<Level>('lower');
   const levels: Level[] = ['upper','lower'];
@@ -48,24 +52,21 @@
 
 <dialog bind:this={dialog} aria-labelledby="room-title" oncancel={e => { e.preventDefault(); if (!busy) close() }}>
   <header><h2 id="room-title">Settings</h2>
-    <div role="tablist" aria-label="Settings" bind:this={tabs}>
-      {#each ['Room customization','Account'] as label,i}
-        <button role="tab" id={'tab-'+i} aria-selected={tab===i} aria-controls="tab-panel" tabindex={tab===i ? 0 : -1}
-          onclick={()=>tab=i} onkeydown={e=>{
-            if (['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) {
-              e.preventDefault();
-              tab = e.key==='Home' ? 0 : e.key==='End' ? 1 : 1-i;
-              tabs.querySelectorAll('button')[tab].focus();
-            }
-          }}>{label}</button>
-      {/each}
-    </div>
   </header>
-  <div class="inside" inert={busy} role="tabpanel" id="tab-panel" aria-labelledby={'tab-'+tab}>
-    {#if tab === 1}
+  <div class="shell">
+    <nav aria-label="Settings">
+      {#each ['Account & Privacy','Surfaces','Furniture','Amplifier Modules'] as title,i}
+        {#if i===1}<h3 class="eyebrow">Room customization</h3>{/if}
+        <button aria-pressed={i===tab} onclick={()=>tab=i}>{title}</button>
+      {/each}
+    </nav>
+  <div class="inside" inert={busy}>
+    {#if tab === 0}
       <Profile bind:profile={account} bind:reading />
-    {:else}
-    <div class="model" data-wall={draft.wall} data-floor={draft.floor} role="group" aria-label="Room miniature">
+    {:else if tab===3}
+      <Modules bind:list/>
+    {:else if tab===2}
+    <div class="model" style:--skirt={baseboards[trim][2]} style:--edge={baseboards[trim][1]/6+'px'} data-wall={draft.wall} data-floor={draft.floor} role="group" aria-label="Room miniature">
       {#each draft.positions as pos,i}
         <div class="pair">
           {#each levels as side}
@@ -120,6 +121,7 @@
       </label>
     {/if}
 
+    {:else}
     <div class="finishes">
       <div>
         <h3 class="eyebrow">Wall</h3>
@@ -142,19 +144,28 @@
         </div>
       </div>
     </div>
+    <h3 class="eyebrow">Baseboard</h3>
+    <div class="options">
+      {#each keys(baseboards) as id}
+        {@const [label,h,paint]=baseboards[id]}
+        <button aria-pressed={trim===id} onclick={()=>draft.trim=id}>
+          <i style:background={paint} style:height={h/3+'px'}></i>{label}
+        </button>
+      {/each}
+    </div>
     {/if}
-    <p class="guide">Look around using ← → or A / D. Press 1 for Home, 2 for Collection or 3 for Wishlist. Swipe horizontally on touchscreens.</p>
+  </div>
   </div>
   <footer>
     <div class="about">
-      <span>Music Archive v0.6 · © 2026 Tijn. All rights reserved.</span>
+      <span>Music Archive v0.7 · © 2026 Tijn. All rights reserved.</span>
       <span>{updated ? 'Checked ' + updated.toLocaleTimeString('en-GB') : 'Not checked'}
         <button class="link" disabled={busy || refreshing} onclick={refresh}>{refreshing ? 'Checking…' : 'Refresh database'}</button>
       </span>
     </div>
     {#if error}<p role="alert">{error}</p>{/if}
     <button class="btn" disabled={busy} onclick={close}>Cancel</button>
-    <button class="hardware" disabled={busy || reading || !dirty} onclick={()=>save($state.snapshot({config:draft,profile:account}))}>
+    <button class="hardware" disabled={busy || reading || !dirty} onclick={()=>save($state.snapshot({config:draft,profile:account,modules:list}))}>
       <span><i class="lamp" class:on={dirty}></i>{busy ? 'Saving…' : 'Save'}</span>
     </button>
   </footer>
@@ -167,10 +178,12 @@
   header,footer {display:flex;align-items:center;gap:12px;padding:14px 22px;position:sticky;z-index:2}
   header {top:0;background:var(--silver);color:#322f2c;justify-content:space-between}
   h2 {font:italic 600 24px Georgia,serif;text-shadow:0 1px #fff9}
-  [role=tablist] {display:flex;gap:4px;padding:4px;background:#1a1918;border-radius:4px}
-  [role=tab] {padding:8px 12px;color:#ddd9ce;font-weight:600;font-size:13px}
-  [role=tab][aria-selected=true] {background:var(--silver);color:#242320;border-radius:2px}
-  .guide {font:13px/1.45 var(--sans);color:var(--muted)}
+  .shell{display:grid;grid-template-columns:196px minmax(0,1fr);height:min(64dvh,670px)}
+  nav{padding:14px 10px;background:#151513;overflow:auto}
+  nav h3{font-size:10px}
+  nav button{padding:12px;color:#ddd9ce;font-weight:600;font-size:13px;width:100%;text-align:left}
+  nav button[aria-pressed=true]{background:var(--silver);color:#242320;border-radius:2px}
+  .inside{overflow:auto}
   .about {margin-right:auto;display:grid;gap:4px;font:11px/1.4 var(--mono);color:var(--muted)}
   .about button {margin-left:8px}
   p {font:13px var(--mono)}
@@ -178,8 +191,9 @@
   footer {flex-wrap:wrap;bottom:0;background:var(--metal);border-top:var(--rule);justify-content:flex-end}
   footer p {margin:0 auto 0 0;color:#ffbaa0}
   .inside {padding:18px 22px}
-  .model {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:end;gap:1%;position:relative;
+  .model {display:grid;grid-template-columns:repeat(3,minmax(0,1fr) minmax(0,1.65fr)) minmax(0,1fr);align-items:end;gap:1%;position:relative;
     isolation:isolate;padding:12px 1.5% 18px;background:var(--wall);border:4px solid #171714;box-shadow:var(--bezel)}
+  .model:after{content:'';position:absolute;inset:auto 0 24px;height:var(--edge);background:var(--skirt);z-index:-1}
   .model:before {content:'';position:absolute;inset:auto 0 0;height:24px;background:var(--floor);z-index:-1;
     box-shadow:inset 0 6px 6px #0003}
   .mini {width:100%;height:auto;max-height:144px;object-fit:contain;object-position:center bottom;filter:drop-shadow(1px 3px 3px #0006)}
@@ -209,7 +223,10 @@
     header,footer,.inside {padding:12px}
     header {flex-wrap:wrap}
     h2 {font-size:18px}
-    [role=tab] {font-size:12px;padding:7px}
+    .shell{display:flex;flex-direction:column;height:58dvh}
+    nav{display:grid;grid-template-columns:1fr 1fr;padding:5px;flex:none}
+    nav h3{display:none}
+    nav button{font-size:12px;padding:7px}
     .about {width:100%;font-size:10px}
     .finishes {grid-template-columns:1fr;gap:0}
     .pair button {height:48px}

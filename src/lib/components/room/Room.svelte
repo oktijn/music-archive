@@ -7,9 +7,10 @@
   import Browser from '../Browser.svelte';
   import Scenery from './Scenery.svelte';
 
-  let { section, records, open, refresh, config, toggle, busy }: {
+  import type {Travel} from './travel.svelte.ts';
+  let { section, username, travel, records, open, refresh, config, toggle, busy }: {
     config:RoomConfig; toggle:()=>void; busy:boolean;
-    section:string; records:Release[]; open:(row:Release)=>void; refresh:()=>Promise<void>
+    section:string; username:string;travel:Travel;records:Release[]; open:(row:Release)=>void; refresh:()=>Promise<void>
   } = $props();
 
   const index = $derived(['home','collection','wishlist'].indexOf(section));

@@ -40,7 +40,7 @@
   }
 </script>
 
-<section class="instrument mounted">
+<section class="instrument">
   <header><h2>Catalogue notes</h2><span>Complete missing metadata</span></header>
   {#if row}
     {#key row.id}

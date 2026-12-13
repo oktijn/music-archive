@@ -7,6 +7,11 @@
   import Completion from './Completion.svelte';
 
   let { records, refresh, awake }: { awake:boolean; records:Release[]; refresh:()=>Promise<void> } = $props();
+  import {platform} from './platform.ts';
+  import {finish,mounted} from '../room/modules.ts';
+  import Identity from './room/Identity.svelte';
+  import Bio from './room/Bio.svelte';
+  const app=platform();
   const stats = $derived(summary(records));
   const meters = $derived([
     ['Owned releases',String(stats.owned.length)],['Unique artists',String(stats.artists)],
@@ -16,10 +21,18 @@
 
 <h1 class="sr-only">Music Archive</h1>
 <div class="rack">
-  <div class="amplifier mounted">
+  {#each app.room.modules as id,i (id)}
+  <div class="unit" class:silver={finish(i)==='silver'} class:mounted={mounted(i)}>
+    {#if id==='vector'}<div class="amplifier"><Scope/></div>
+    {:else if id==='listening'}<Listening {awake}/>
+    {:else if id==='game'}<Game records={stats.active}/>
+    {:else if id==='notes'}<Completion {records} {refresh}/>
+    {:else}
+    <div class="amplifier">
+    <Identity/>
     <section class="meters" aria-label="Archive summary">
       {#each meters as [label,value],i}
-        <div class="meter">
+        {#if i!==2||app.room.self}<div class="meter">
           <h2 class="eyebrow">{label}</h2>
           <div class="amount">
             <Digits {value}/>
@@ -27,14 +40,14 @@
               <small>{stats.valued ? stats.valued + '/' + stats.owned.length + ' valued' : 'Unvalued'}</small>
             {/if}
           </div>
-        </div>
+        </div>{/if}
       {/each}
     </section>
-    <Scope />
+    {#if app.room.profile.bio}<Bio value={app.room.profile.bio}/>{/if}
+    </div>
+    {/if}
   </div>
-  <Listening {awake} />
-  <Game records={stats.active}/>
-  <Completion {records} {refresh} />
+  {/each}
 </div>
 
 <style>
@@ -63,16 +76,20 @@
   .meter h2 {font-size:11px;color:#d5c9b2;letter-spacing:.14em}
   .amount {display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:8px}
   small {font:11px var(--mono);color:#c3b39d}
-  .rack :global(.game) {background:var(--silver)}
-  .rack :global(.instrument) {border-top:12px solid #141210}
+  .unit{position:relative}
+  .unit+.unit{border-top:10px solid #141210}
+  .silver{--face-text:#292723}
+  .silver .amplifier,.silver :global(.instrument){background:var(--silver)}
+  .meters:has(.meter:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+  .unit:not(.silver) :global(.game .score),.unit:not(.silver) :global(.game>p){color:var(--gold);text-shadow:none}
   .rack :global(.instrument header) {display:flex;align-items:center;justify-content:space-between;gap:12px;
     margin-bottom:18px;color:var(--gold);text-shadow:0 2px 1px #060706}
   .rack :global(.instrument header h2) {font:italic 600 23px Georgia,serif}
   .rack :global(.instrument header span) {font:12px var(--mono);color:var(--muted);text-align:right}
-  .rack :global(.game header h2) {color:#302d27;text-shadow:0 1px #fff9}
+  .rack .silver :global(.instrument header h2),.rack .silver :global(.instrument header span) {color:#302d27;text-shadow:0 1px #fff9}
   @media(max-width:700px){
     .rack {padding-inline:7px}
-    .meters {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .meters,.meters:has(.meter:nth-child(3):last-child) {grid-template-columns:repeat(2,minmax(0,1fr))}
     .meter {padding:12px}
     .meter h2 {font-size:10px;letter-spacing:.08em}
     .meter:nth-child(3):before {display:none}

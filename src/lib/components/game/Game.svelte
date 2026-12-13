@@ -8,6 +8,14 @@
   import Picker from './Picker.svelte';
 
   let { records }: { records: Release[] } = $props();
+  import {api,platform} from '../platform.ts';
+  const app=platform();
+  const storage=$derived(scoreKey+':'+(app.session.user?.id??'guest'));
+  function persist(){
+    if(app.session.user) api('game',score,'PUT').catch(()=>storageError=true);
+    try {localStorage.setItem(storage,JSON.stringify(score))}
+    catch {storageError=true}
+  }
   let owned = $state(true), wishlist = $state(true), storageError = $state(false);
   let score = $state(initialScore());
   let round = $state.raw<Release>();
@@ -33,7 +41,7 @@
     round = draw(pool, seen);
     if (!round) return;
     seen = [albumId(round), ...seen].slice(0, 12);
-    try { localStorage.setItem(scoreKey + ':seen', JSON.stringify(seen)); }
+    try { localStorage.setItem(storage + ':seen', JSON.stringify(seen)); }
     catch { storageError = true; }
   }
 
@@ -54,8 +62,7 @@
     guess = null;
     if (result !== null) {
       score = scoreAfter(score, n, result > 0);
-      try { localStorage.setItem(scoreKey, JSON.stringify(score)); }
-      catch { storageError = true; }
+      persist();
     }
     await tick();
     form?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus({preventScroll:true});
@@ -63,8 +70,11 @@
 
   onMount(() => {
     try {
-      score = readScore(localStorage.getItem(scoreKey));
-      const ids = JSON.parse(localStorage.getItem(scoreKey + ':seen') || '[]');
+      const actor=app.session.user;
+      score=actor?.score??initialScore();
+      const backup=readScore(localStorage.getItem(storage)??(actor?.imported?localStorage.getItem(scoreKey):null));
+      if(backup.rounds>score.rounds){score=backup;persist()}
+      const ids = JSON.parse(localStorage.getItem(storage + ':seen') || '[]');
       if (Array.isArray(ids)) seen = ids.filter(x => typeof x === 'string').slice(0,12);
     } catch { storageError = true; }
     next();
@@ -125,7 +135,7 @@
     <p>No albums in this source.</p>
   {/if}
   <div class="score">{score.total} {score.total === 1 ? 'point' : 'points'} · Streak {score.streak} · Best {score.best} · {score.wins}/{score.rounds} won</div>
-  {#if storageError}<p role="status">Browser storage unavailable. Scores may not persist.</p>{/if}
+  {#if storageError}<p role="status">Score sync unavailable. Scores may not persist.</p>{/if}
 </section>
 
 <style>

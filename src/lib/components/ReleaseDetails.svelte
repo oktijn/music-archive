@@ -5,6 +5,8 @@
   import { getArtwork } from './artwork.svelte.ts';
   import Viewer from './Viewer.svelte';
 
+  import {platform} from './platform.ts';
+  const app=platform();
   let { release, upload }: { release: Release; upload: () => void } = $props();
   const owned = $derived(release.status === 'Owned');
   const cache = getArtwork();
@@ -39,7 +41,7 @@
       {#if image && Math.max(image.naturalHeight,image.naturalWidth) < 600}
         <small>Low resolution · {image.naturalWidth} × {image.naturalHeight}</small>
       {/if}
-      {#if !release.deletedAt}<button class="link push" onclick={upload}>{image || cache.images.get(key) ? 'Replace cover' : 'Upload cover'}</button>{/if}
+      {#if app.room.self && !release.deletedAt}<button class="link push" onclick={upload}>{image || cache.images.get(key) ? 'Replace cover' : 'Upload cover'}</button>{/if}
     </div>
     {#if zoomed}<Viewer {release} {cover} close={() => zoomed = false} />{/if}
     <dl>

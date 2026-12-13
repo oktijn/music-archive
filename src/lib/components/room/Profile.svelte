@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { Profile } from '../../room/configuration.ts';
+  import type {Account as Profile} from '../../room/account.ts';
+  import Security from './Security.svelte';
 
   let {profile = $bindable(), reading = $bindable(false)}:{profile:Profile;reading:boolean} = $props();
   let error = $state('');
@@ -35,8 +36,9 @@
     {:else}{profile.displayName.trim().slice(0,1).toUpperCase() || '—'}{/if}
   </div>
   <div>
-    <h3>Local profile</h3>
-    <p>Private to this installation. No sign-in required.</p>
+    <h3>Profile</h3>
+    <label>Username<input minlength="3" maxlength="30" bind:value={profile.username} autocomplete="off"/></label>
+    <p>3–30 letters, numbers or underscores. Changing your username changes your room link.</p>
     <label>Display name<input maxlength="64" autocomplete="off" bind:value={profile.displayName}/></label>
     <label>Profile picture · JPEG, PNG or WebP · 2 MiB
       <input type="file" accept="image/jpeg,image/png,image/webp" disabled={reading}
@@ -48,7 +50,18 @@
     {#if error}<p role="alert">{error}</p>{/if}
   </div>
 </section>
+<label>Profile description · Markdown
+  <textarea rows="4" maxlength="2500" bind:value={profile.bio} placeholder="**Listening to** … [website](https://…)"></textarea>
+</label>
+<label>Private Stats.fm username · optional<input maxlength="64" bind:value={profile.statsUser}/></label>
+<h3>Privacy</h3>
+<label class="check"><input type="checkbox" bind:checked={profile.private}/>Private room · only me</label>
+<p>When off, anyone with your link or username can visit. An unlisted room is not private.</p>
+<label class="check"><input type="checkbox" bind:checked={profile.followers}/>Visitors can see my followers</label>
+<label class="check"><input type="checkbox" bind:checked={profile.following}/>Visitors can see who I follow</label>
+<Security/>
 <style>
+  .check{display:flex;align-items:center;gap:8px}.check input{width:18px;height:18px}
   section {display:flex;align-items:center;gap:32px;flex-wrap:wrap;justify-content:center;padding:24px 0}
   section>div:last-child {width:min(100%,395px);min-width:0}
   .portrait {width:156px;aspect-ratio:1;display:grid;place-items:center;background:var(--glass);
