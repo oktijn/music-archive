@@ -1,6 +1,7 @@
 <script lang="ts">
   import { summary, type Release } from '../music/release.ts';
   import Digits from './display/Digits.svelte';
+  import Scope from './display/Scope.svelte';
   import Game from './game/Game.svelte';
   import Listening from './Listening.svelte';
   import Completion from './Completion.svelte';
@@ -29,15 +30,20 @@
         </div>
       {/each}
     </section>
-    <Game records={stats.active}/>
+    <Scope />
   </div>
   <Listening />
+  <Game records={stats.active}/>
   <Completion {records} {refresh} />
 </div>
 
 <style>
-  .rack {width:min(100%,1250px);margin:auto;padding-inline:clamp(12px,2.1vw,32px);border-radius:5px;
+  .rack {position:relative;width:min(100%,1250px);margin:0 auto 34px;padding-inline:clamp(12px,2.1vw,32px);border-radius:5px;
     background:var(--timber);box-shadow:var(--join),0 20px 36px #000b}
+  .rack:before,.rack:after {content:'';position:absolute;top:100%;left:5%;width:10%;height:34px;
+    background:linear-gradient(#000c,transparent 45%),linear-gradient(90deg,#111,#858583 15%,#d1cdc0 32%,#575654 70%,#181716);
+    border-block:5px solid #1b1a1a;border-radius:0 0 6px 6px;box-shadow:0 4px 7px #000b}
+  .rack:after {left:auto;right:5%}
   .amplifier,.rack :global(.instrument) {position:relative;padding:var(--inset);background:var(--silver);
     box-shadow:inset 0 2px 2px #fff9,inset 0 -3px 4px #09090885,0 1px 5px 2px #0e0b07bb}
   .amplifier:before,.amplifier:after {content:'';position:absolute;left:9px;top:10px;width:9px;height:9px;

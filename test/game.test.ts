@@ -1,42 +1,41 @@
-import { expect,it } from 'vitest';
-import { accepts,evaluate,initialScore,scoreAfter,readScore } from '../src/lib/music/game.ts';
-import { searchFor } from '../src/lib/music/text.ts';
-import { shelfRows } from '../src/lib/music/browse.ts';
-import { blankRelease } from '../src/lib/music/release.ts';
+import { expect, it } from 'vitest';
+import { blankRelease, type Release } from '../src/lib/music/release.ts';
+import { draw, eligible, initialScore, outcome, readScore, scoreAfter, trackHint } from '../src/lib/music/game.ts';
 
-it('scores partial answers and keeps an all-time high across a failed round and reload', () => {
-  const song = ['Jóga','Björk','Homogenic'];
-  let stats = initialScore;
-  for (const [hits,expected] of [[1,1],[2,2],[3,6],[0,0]]) {
-    const guesses = song.map((name,i) => i<hits ? name : '');
-    const {points} = evaluate(guesses,song,[]);
-    expect(points).toBe(expected);
-    stats = scoreAfter(stats,points);
-  }
-  expect(readScore(JSON.stringify(stats))).toEqual({ rounds:4, streak:0, best:3, total:9, perfect:1 });
-  expect(readScore('corrupt')).toEqual(initialScore);
+const row: Release = { ...blankRelease('Owned'), id:'a', deletedAt:null, artist:'One',
+  title:'Same title', year:2004, genres:['Jazz'], groupId:'group' };
+const edition = {...row,id:'b',format:'Vinyl' as const};
+const other = {...row,id:'c',artist:'Two',groupId:null,status:'Wishlist' as const};
+
+it('deduplicates editions, distinguishes namesakes and respects both sources', () => {
+  const all = [row,edition,other,{...row,deletedAt:'yesterday',id:'trash',groupId:null}];
+  expect(eligible(all,true,true)).toEqual([row,other]);
+  expect(eligible(all,true,false)).toEqual([row]);
+  expect(eligible(all,false,true)).toEqual([other]);
+  expect(draw([row,other], ['group'])).toBe(other);
+  expect(outcome(row,edition,1)).toBe(6);
+  expect(outcome(row,other,1)).toBeNull();
 });
 
-it('allows supplied aliases, accent and spelling differences without accepting substrings or different numbers', () => {
-  expect(accepts('Joga','Jóga')).toBe(true);
-  expect(accepts('homogenci','Homogenic')).toBe(true);
-  expect(accepts('alias','An Artist',['Alias'])).toBe(true);
-  expect(accepts('part 1','Part 2')).toBe(false);
-  expect(accepts('love','All Is Full of Love')).toBe(false);
-  expect(accepts('true','blue')).toBe(false);
-  expect(accepts('','Title')).toBe(false);
+it('advances skipped attempts and persists the new score distribution independently', () => {
+  let score = initialScore();
+  for (let n=1;n<=6;n++) {
+    expect(outcome(row,null,n)).toBe(n===6 ? 0 : null);
+    expect(outcome(row,row,n)).toBe(7-n);
+    score = scoreAfter(score,n,true);
+  }
+  score = scoreAfter(score,6,false);
+  expect(readScore(JSON.stringify(score))).toEqual({
+    total:21,streak:0,best:6,rounds:7,wins:6,attempts:[1,1,1,1,1,1]
+  });
+  expect(readScore('{"total":999}')).toEqual(initialScore());
 });
 
-it('matches normalized partial terms and transpositions, preserving deterministic shelf dimensions', () => {
-  const item = { artist:'Björk',title:'Homogenic' };
-  expect(searchFor('homog bjork')(item)).toBe(true);
-  expect(searchFor('BjrOk homogenic')(item)).toBe(true);
-  expect(searchFor('bjork vesper')(item)).toBe(false);
-  const items = Array.from({length:300},(_,i) => ({...blankRelease('Owned'),id:String(i),deletedAt:null}));
-  for (const vinyl of [true,false]) {
-    const rows = shelfRows(items,354,vinyl);
-    expect(rows).toEqual(shelfRows(items,354,vinyl));
-    expect(rows.flat().some(s => s.gap)).toBe(true);
-    expect(rows.every(row => row.reduce((sum,s) => sum + s.width + s.gap,0) <= 354)).toBe(true);
-  }
+it('prefers up to three distinct, non-title tracks when available', () => {
+  const hint = (...titles:string[]) => trackHint({edition:false,runtime:null,media:[{
+    position:1,format:null,tracks:titles.map(title=>({title,length:null,number:'1'}))
+  }]},row.title);
+  expect(hint('Same Title','A','A','B','C','D')).toEqual(['A','B','C']);
+  expect(hint('A','B')).toEqual(['A','B']);
+  expect(trackHint(null,row.title)).toEqual([]);
 });

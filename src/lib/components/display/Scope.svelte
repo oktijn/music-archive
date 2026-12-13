@@ -1,8 +1,5 @@
 <script lang="ts">
   import { signal } from './field.ts';
-  import type { Player } from '../game/player.ts';
-
-  let { player, playing }: { player:Player; playing:boolean } = $props();
   let canvas:HTMLCanvasElement;
   let width = $state(0), height = $state(0);
   const paint = signal();
@@ -19,7 +16,7 @@
     let frame = 0, last = 0, visible = false;
     function draw(now:number) {
       if (now-last >= 32) {
-        paint(ctx!,width,height,now/1000,playing ? player.analyser : undefined);
+        paint(ctx!,width,height,now/1000);
         last = now;
       }
       frame = requestAnimationFrame(draw);
@@ -43,14 +40,14 @@
 </script>
 
 <div class="scope">
-  <div class="legend"><span>Vector display</span><span class="push">{playing ? 'Audio input' : 'Idle sweep'}</span></div>
+  <div class="legend"><span>Vector display</span><span class="push">Phase study</span></div>
   <canvas bind:this={canvas} bind:clientWidth={width} bind:clientHeight={height} aria-hidden="true"></canvas>
   <div class="scale"></div>
   <div class="legend">{#each [0,10,20,30,40,50,60,70,80,90,100] as tick}<span>{tick}</span>{/each}</div>
 </div>
 
 <style>
-  .scope {position:relative;display:flex;flex-direction:column;min-height:320px;flex:1;
+  .scope {position:relative;display:flex;flex-direction:column;height:clamp(280px,28vw,380px);margin-top:20px;border:5px solid #252423;
     background:linear-gradient(90deg,#b3e3ad10 1px,transparent 1px) center / 32px 32px,
       linear-gradient(#b3e3ad10 1px,transparent 1px) center / 32px 32px,
       radial-gradient(ellipse at 42% 42%,#183833,#0c1919 62%,#070d0e);

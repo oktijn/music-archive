@@ -1,54 +1,69 @@
-import { normalize } from './release.ts';
-import { similar } from './text.ts';
+import { normalize, type Release } from './release.ts';
+import type { Tracklist } from './tracks.ts';
 
-export const labels = ['Song title','Artist','Album'];
-export interface Round {
-  token: string;
-  audio: boolean;
-  clues: string[];
-  hints: string[];
-}
-export interface Result {
-  answers: string[];
-  correct: boolean[];
-  release: string;
-  points: number;
-}
-export const initialScore = { total:0, streak:0, best:0, rounds:0, perfect:0 };
-export type Score = typeof initialScore;
-const values = [0,1,2,6];
+export const points = [6, 5, 4, 3, 2, 1] as const;
+export const scoreKey = 'music-archive:albums:1';
+export const albumId = (row: Release) => row.groupId ?? row.id;
 
-function canonical(text: string) {
-  return normalize(text.replace(/&/g,' and ')).replace(/^the /,'').replaceAll(' ','');
+export function eligible(records: Release[], owned: boolean, wishlist: boolean) {
+  const albums = new Map<string, Release>();
+  for (const row of records) {
+    if (row.deletedAt || !row.artist || !row.title || row.type === 'Single' ||
+      !(row.status === 'Owned' ? owned : wishlist)) continue;
+    const existing = albums.get(albumId(row));
+    if (!existing || quality(row) > quality(existing)) albums.set(albumId(row), row);
+  }
+  return [...albums.values()].sort((a,b) => a.title.localeCompare(b.title) ||
+    a.artist.localeCompare(b.artist) || a.id.localeCompare(b.id));
 }
 
-export function accepts(guess: string, answer: string, alternatives: string[] = []) {
-  if (!guess.trim()) return false;
-  const key = canonical(guess);
-  return [answer,...alternatives].some(name => {
-    if (!key) return guess.trim() === name.trim();
-    const expected = canonical(name);
-    if (!expected || key.replace(/\D/g,'') !== expected.replace(/\D/g,'')) return false;
-    const length = Math.min(expected.length,key.length);
-    return similar(key,expected, length >= 12 ? 2 : length >= 5 ? 1 : 0);
-  });
+function quality(row: Release) {
+  return Number(!!row.year) + Number(!!(row.groupId || row.releaseId)) + Number(!!row.artwork) +
+    2 * Number(!!(row.genres.length || row.styles.length));
 }
 
-export function evaluate(guesses: string[], answers: string[], aliases: string[][]) {
-  const correct = answers.map((value,i) => accepts(guesses[i],value,aliases[i]));
-  return { correct, points: values[correct.filter(Boolean).length] };
+export function draw(pool: Release[], seen: string[]) {
+  const playable = pool.filter(r => quality(r) >= 2);
+  const candidates = playable.length ? playable : pool;
+  const avoid = new Set(seen.slice(0, Math.min(12, candidates.length - 1)));
+  const fresh = candidates.filter(r => !avoid.has(albumId(r)));
+  const complete = fresh.filter(r => quality(r) === 5);
+  const choices = complete.length >= 2 ? complete : fresh;
+  return choices[Math.floor(Math.random() * choices.length)];
 }
 
-export function scoreAfter(stats: Score, points: number): Score {
-  const streak = points ? stats.streak+1 : 0;
-  return { total:stats.total+points, streak, best:Math.max(stats.best,streak), rounds:stats.rounds+1,
-    perfect:stats.perfect + Number(points === values[3]) };
+export function trackHint(list: Tracklist | null, album: string) {
+  const titles = new Set(list?.media.flatMap(m => m.tracks.map(t => t.title.trim())).filter(Boolean));
+  const name = normalize(album);
+  const safe = [...titles].filter(t => normalize(t) !== name && !(name.length > 3 && normalize(t).includes(name)));
+  return (safe.length ? safe : [...titles]).slice(0, 3);
+}
+
+export function outcome(answer: Release, guess: Release | null, attempt: number) {
+  if (guess && albumId(answer) === albumId(guess)) return points[attempt-1];
+  return attempt === points.length ? 0 : null;
+}
+
+export function initialScore() {
+  return { total: 0, streak: 0, best: 0, rounds: 0, wins: 0, attempts: points.map(() => 0) };
+}
+export type Score = ReturnType<typeof initialScore>;
+
+export function scoreAfter(score: Score, attempt: number, won: boolean): Score {
+  const streak = won ? score.streak + 1 : 0;
+  return { total: score.total + (won ? points[attempt - 1] : 0), streak,
+    best: Math.max(score.best, streak), rounds: score.rounds + 1, wins: score.wins + Number(won),
+    attempts: score.attempts.map((n,i) => n + Number(won && i === attempt - 1)) };
 }
 
 export function readScore(raw: string | null): Score {
   try {
-    const data = JSON.parse(raw ?? '{}');
-    if (Object.keys(initialScore).every(k => Number.isSafeInteger(data[k]) && data[k] >= 0)) return data;
-  } catch { /* Start with an empty counter if browser storage was damaged. */ }
-  return { ...initialScore };
+    const score = JSON.parse(raw ?? 'null');
+    const count = (n: number) => Number.isSafeInteger(n) && n >= 0;
+    if ([score.total, score.streak, score.best, score.rounds, score.wins].every(count) &&
+        Array.isArray(score.attempts) && score.attempts.length === points.length &&
+        score.attempts.every(count) && score.streak <= score.best && score.best <= score.wins &&
+        score.wins <= score.rounds) return score;
+  } catch { /* Missing or unreadable local data. */ }
+  return initialScore();
 }
