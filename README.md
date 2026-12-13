@@ -1,4 +1,4 @@
-# Music Archive v0.3
+# Music Archive v0.4
 
 A personal catalogue of physical music. SvelteKit, Svelte 5, strict TypeScript and CSS run on Node. Google Sheets remains the authoritative library. **Edits are live.** There is no login. Keep the application on loopback.
 
@@ -13,7 +13,6 @@ Use Node.js 24.12+ or 26 and npm. In PowerShell, from the project directory, run
 | `MUSICBRAINZ_CONTACT` | Optional contact URL or email for the user agent. Defaults to the maintainer’s GitHub profile. |
 | `STATSFM_USERNAME` | Optional public profile username. Leave blank to disable Stats.fm. |
 | `ARTWORK_DIR` | Writable cover folder, default `.local/artwork` |
-| `PREVIEW_DIR` | Optional private clip folder, default `.local/previews` |
 | `DISCOGS_DATA_DIR` | Optional folder of open catalogue extracts for matching saved Discogs IDs |
 
 Keep custom directories outside the public checkout. Restart after changing settings. Run `npm.cmd run dev` and open [localhost:5173](http://localhost:5173).
@@ -26,47 +25,45 @@ Keep custom directories outside the public checkout. Restart after changing sett
 | `npm.cmd run preview` | Preview the production build on localhost |
 | `npm.cmd run enrich -- --dry-run --limit 6` | Preview enrichment for up to six eligible releases |
 | `npm.cmd run enrich -- --apply --limit 12` | Write verified missing fields to Sheets |
+| `npm.cmd run enrich -- --apply --watch` | Run an immediate pass and repeat hourly while this process is running |
 
 ## Browsing and editing
 
-The logo returns home. Switch between Collection and Wishlist, then choose a format. Search lights up matches in place. Genre and style filters narrow the shelves. Hover or focus to pull a case out. Use left and right arrows within a row and Enter for details. Tap once to preview and again to open. Click a cover to enlarge it. Escape or a click outside dismisses the active viewer or details.
+The logo returns home. The chrome lever moves between Collection and Wishlist. The routes share one camera track, so browser history, direct links and reduced motion work with the same positions. Narrow screens omit the furniture between destinations.
+
+CDs and vinyl have separate fixed-height rows. Owned copies use the recorded format. Wishlist sleeves use a stable hash of the internal ID for display only. **Saved format** shows the actual sheet value. Choose the purchased format when acquiring a copy.
+
+Sort within each format by artist, title, year, genre or style. Press **Group** to latch the dividers in place. Labels follow the artist, title initial, decade or first stored classification. Filters match all stored tags. Search lights up matches in place. Hover or focus to pull a case out. Use left and right arrows within a row and Enter for details. Tap once to preview and again to open. Click a cover to enlarge it. Escape or a click outside dismisses the active viewer or details.
 
 **Edit collection** exposes Add release, Trash and release management. Search MusicBrainz or enter a release manually. Use **Mark as owned** or **Acquire wishlist entry** to keep an existing ID. Confirm **Add separate copy** to keep both. Blank valuations stay unknown. A zero value counts as valued.
 
 Two actions are also available while browsing. **Replace cover** accepts still JPEG, PNG or WebP up to 12 MiB and 36 megapixels. **Catalogue notes** on Home accepts missing descriptive fields, with owned copies first. Skip lasts for the current visit. A conflicting save requires a refresh and review.
 
-## Name that track
+## Guess the album
 
-Choose Collection, Wishlist or both. Enter any combination of song, artist and album. Genre, style and decade hints light up when available. Zero, one, two or three hits award 0, 1, 2 or 6 points. Any hit extends the streak. Results persist in this browser’s local storage, separately for each origin.
+The amplifier’s vector display is decorative and uses no audio. It pauses outside the viewport and respects reduced motion. The album game sits below the listening log. No preview files, streaming credentials or audio permissions are needed.
 
-The game uses **short local clips you have permission to play and analyze**. No recordings are bundled. Create `manifest.json` in the preview directory alongside the clips. Use the internal release ID from column P, not a row number or MusicBrainz ID. Replace these illustrative values.
+Choose Collection, Wishlist or both before the first guess. Search by title or artist, select an album and submit. Arrow keys and Enter also select a result. **Skip** and an empty submission both use an attempt. The six clues are cumulative.
 
-```json
-[
-  {
-    "releaseId": "MA-example",
-    "file": "excerpt.wav",
-    "title": "Song name",
-    "artist": "Track artist",
-    "titles": ["Alternate title"],
-    "artists": ["Artist alias"],
-    "albums": ["Alternate album title"]
-  }
-]
-```
+1. Genres and styles
+2. Original year
+3. Blurred artwork
+4. Up to three track titles, preferring non-title tracks
+5. Full artwork
+6. Artist
 
-Only `releaseId`, `file` and `title` are required. The artist defaults to the release credit. Use a simple filename and a browser-decodable WAV, MP3, M4A, OGG or FLAC clip of 0.5–45 seconds, up to 12 MiB. The server selects a matching entry and keeps the answer until submission. The browser attempts playback when permitted. Press Play if autoplay is blocked. Web Audio drives the vector display. With no compatible clips the game offers **silent clues** from available tracklists and labels the animation as idle. Missing clues remain unavailable.
+A correct selection earns 6, 5, 4, 3, 2 or 1 point by attempt. Six misses reset the streak. Rounds are unlimited. Scores, attempt counts and recent picks use a separate browser storage key per origin (`music-archive:albums:1`). The earlier audio quiz’s stored data and any private clips are untouched.
 
-The app discards streaming preview URLs from listening responses. [Spotify’s policy](https://developer.spotify.com/policy) excludes quiz games. [Apple’s promotional preview terms](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/index.html) do not provide a game or visualization license. Additional authorized sources can implement `PreviewProvider`.
+The game prefers well-described records and avoids immediate repeats. Editions sharing a MusicBrainz group count as one album. Otherwise the stable internal ID identifies the answer. Missing clues remain unavailable. This is a local personal game, with no server-side anti-cheating or shared leaderboard.
 
 ## Listening data
 
 The server reads the configured public profile using the [Stats.fm API](https://api.stats.fm/docs/). No paid API key is required. The profile must permit these reads. The [service terms](https://web.stats.fm/terms) and data rights apply. Keep this dashboard personal and private.
 
-- Activity uses actual daily `durationMs`, explicit epoch-millisecond `after` and `before` parameters and `Europe/Amsterdam`. It validates local midnight keys, including daylight-saving changes. The previous Monday–Sunday week is complete. This week runs through the latest check.
+- Activity uses actual daily `durationMs`, explicit epoch-millisecond `after` and `before` parameters and `Europe/Amsterdam`. It validates local midnight keys, including daylight-saving changes. Stats.fm may omit days with no streams. The server verifies an omitted current day with a separate aggregate. For other gaps it accepts zero only when all known durations sum to the aggregate for the full window. The previous Monday–Sunday week is complete. This week runs through the latest check.
 - Genre meters use the same current-week boundaries and ranked tag durations. Tags can overlap. Their durations do not add up to unique listening time.
 - The recent feed can merge repeat plays and is limited to 50. It has no documented paging for this endpoint. The dashboard displays eight. It never extrapolates weekly totals from that sample.
-- Requests share a five-minute cache and a conservative 1.3-second spacing. No fixed public quota was identified. The client respects throttling, flags stale or partial readings and rejects unexpected daily ranges. Upstream schemas and access can change.
+- Requests share a five-minute cache and a conservative 1.3-second spacing. No fixed public quota was identified. Each reading retains its own observation time. Errors identify the affected section, including rate limits, service interruptions and invalid responses. Failed readings retry after a minute subject to provider backoff. Successful readings keep their five-minute cache. Upstream schemas and access can change.
 
 ## Independent metadata worker
 
@@ -76,9 +73,13 @@ Owned releases come first. The worker verifies artist, title, known year and typ
 
 Label lookup requires a saved, matching edition. Optional Discogs support reads private extracts of openly licensed catalogue data, one `<Discogs release ID>.json` per release with integer `id`, strings `artist` and `title`, and string arrays `genres`, `styles` and `labels`. The app does not import [restricted Discogs API content](https://support.discogs.com/hc/en-us/articles/360009334593-API-Terms-of-Use). Unverified labels, identifiers and covers remain blank. The worker never guesses financial data, dates of acquisition, pressing years or formats.
 
-Apply mode batches up to five candidates, resolves current IDs, skips changed identities and populated targets, then reads back the written values. Unchanged unresolved entries back off exponentially from two hours to 30 days. Changes to a release make it eligible again. The worker and application share local write locks and provider clocks. Sheets has no atomic conditional row lock. Avoid external row moves during writes. Refresh and verify after a timeout.
+Apply mode batches up to four candidates, resolves current IDs, skips changed identities and populated targets, then reads back the written values. Unchanged unresolved entries back off exponentially from two hours to 30 days. Changes to a release make it eligible again. The worker and application share local write locks and provider clocks. Sheets has no atomic conditional row lock. Avoid external row moves during writes. Refresh and verify after a timeout.
+
+For a first backlog, increase `--limit` to cover the archive. After a temporary provider failure, `--retry-transient` allows a retry after two minutes without bypassing the shared provider clock. Unmatched and conflicting identities keep their normal backoff. When only a label is missing and no edition can be checked, use Catalogue notes. The worker skips such records.
 
 ### Scheduling
+
+Starting the web app does not schedule writes. For a foreground worker run `npm.cmd run enrich -- --apply --watch`. Leave the terminal open. Ctrl+C requests a stop and the current batch can finish. Each pass reads the latest sheet and releases its lock before waiting. A fatal error stops the process for review. Run one scheduling method at a time.
 
 On Windows, use Task Scheduler with an hourly trigger, **Do not start a new instance**, the project directory as **Start in**, the absolute path to `node.exe` as **Program**, and these arguments after reviewing the dry run.
 
@@ -107,7 +108,7 @@ Create `.local` first and rotate logs. For the built Node server set `HOST=127.0
 
 ## Code and rights
 
-`src/lib/music` holds rules and contracts. `src/lib/components` and `src/style.css` implement the room, controls and display. `src/lib/server` separates repositories, providers, artwork, the game and enrichment. `src/routes/api` handles server boundaries. `scripts/enrich.ts` runs the worker. `test` contains fixture-based checks.
+`src/lib/music` holds rules and contracts. `src/lib/components/room` places the amplifier, shared shelf browsers and scenery along one persistent wall. Material tokens in `src/style.css` separate plaster, concrete, walnut and metals. The game rules and scoring are in `src/lib/music/game.ts`. `src/lib/server` separates repositories, providers, artwork and enrichment. `src/routes/api` handles server boundaries. `scripts/enrich.ts` runs the worker. `test` contains fixture-based checks.
 
 MusicBrainz contributors provide metadata under the [MusicBrainz data licenses](https://musicbrainz.org/doc/About/Data_License), including [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/) for supplementary data. [Cover Art Archive](https://musicbrainz.org/doc/Cover_Art_Archive/API) supplies matching artwork. Third-party assets and dependencies retain their respective rights and licenses.
 

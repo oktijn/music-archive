@@ -10,6 +10,7 @@ export function eligible(records: Release[], owned: boolean, wishlist: boolean) 
   for (const row of records) {
     if (row.deletedAt || !row.artist || !row.title || row.type === 'Single' ||
       !(row.status === 'Owned' ? owned : wishlist)) continue;
+    if (!row.year && !row.genres.length && !row.styles.length && !row.artwork && !row.groupId && !row.releaseId) continue;
     const existing = albums.get(albumId(row));
     if (!existing || quality(row) > quality(existing)) albums.set(albumId(row), row);
   }
@@ -40,7 +41,7 @@ export function trackHint(list: Tracklist | null, album: string) {
 }
 
 export function outcome(answer: Release, guess: Release | null, attempt: number) {
-  if (guess && albumId(answer) === albumId(guess)) return points[attempt-1];
+  if (guess && (answer.id === guess.id || albumId(answer) === albumId(guess))) return points[attempt-1];
   return attempt === points.length ? 0 : null;
 }
 

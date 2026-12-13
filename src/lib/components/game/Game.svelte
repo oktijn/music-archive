@@ -19,6 +19,7 @@
   const pool = $derived(eligible(records, owned, wishlist));
   const attempt = $derived(guesses.length + Number(result === null));
   const stage = $derived(result === null ? attempt : points.length);
+  const showTracks = $derived(stage >= 3);
   const fixed = $derived(guesses.length > 0 && result === null);
 
   function next() {
@@ -34,7 +35,7 @@
 
   $effect(() => {
     const row = round;
-    if (!row || stage < 3) return;
+    if (!row || !showTracks) return;
     let live = true;
     getTracks(row).then(list => { if (live) tracks = trackHint(list, row.title); },
       () => { if (live) tracks = []; });
@@ -110,7 +111,7 @@
   {:else}
     <p>No albums in this source.</p>
   {/if}
-  <div class="score">{score.total} points · Streak {score.streak} · Best {score.best} · {score.wins}/{score.rounds} won</div>
+  <div class="score">{score.total} {score.total === 1 ? 'point' : 'points'} · Streak {score.streak} · Best {score.best} · {score.wins}/{score.rounds} won</div>
   {#if storageError}<p role="status">Browser storage unavailable. Scores may not persist.</p>{/if}
 </section>
 

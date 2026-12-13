@@ -31,6 +31,15 @@ it('confirms an omitted current day independently and rejects shifted windows', 
   expect((await activity({items:{days}}, now, load)).at(-1)).toBe(12345);
   delete days[new Date(dates[1]).toISOString()];
   await expect(activity({items:{days}}, now, load)).rejects.toThrow();
+  const totals = async (after: number) => {
+    expect(after).toEqual(dates[0]);
+    return { items: { durationMs: 99 * 12 } };
+  };
+  const full = await activity({items:{days}}, now, totals);
+  expect(full[1]).toBe(0);
+  expect(full.at(-1)).toBe(0);
+  days['2001-01-01T00:00:00Z'] = {durationMs:0};
+  await expect(activity({items:{days}}, now, totals)).rejects.toThrow();
   expect(failure(new Error('Provider cooling down'))).toBe('rate');
   expect(failure(new SyntaxError())).toBe('invalid');
 });

@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { incomplete } from '../src/lib/music/completion.ts';
 import { SheetsRepository } from '../src/lib/server/sheets/repository.ts';
@@ -9,12 +10,20 @@ import { lookup } from '../src/lib/server/enrichment/lookup.ts';
 import { actionable, commitBatch, delay, type Candidate } from '../src/lib/server/enrichment/plan.ts';
 
 const { values } = parseArgs({ options: {
+  watch: { type:'boolean' },
   'retry-transient': { type: 'boolean' }, 'dry-run': { type: 'boolean' }, apply: { type: 'boolean' }, limit: { type: 'string', default: '12' }
 } });
 const limit = Number(values.limit);
 const apply = values.apply && !values['dry-run'];
 const path = '.local/enrichment.json';
 type History = Record<string, { fingerprint: string; attempts: number; tried: number; retry: number; issues: string[]; found: string[] }>;
+
+const stop = new AbortController();
+if (values.watch) {
+  const requestStop = () => stop.abort();
+  process.once('SIGINT', requestStop);
+  process.once('SIGTERM', requestStop);
+}
 
 async function run() {
   const key = process.env.GOOGLE_APPLICATION_CREDENTIALS, id = process.env.GOOGLE_SHEETS_ID;
@@ -43,7 +52,7 @@ async function run() {
   }).slice(0, limit);
   console.log(apply ? 'Apply' : 'Dry run', 'eligible releases', queue.length);
   // Overlap slow image transfers. Provider start times still share the web server's rate limiter.
-  for (let i = 0; i < queue.length; i += 4) {
+  for (let i = 0; i < queue.length && !stop.signal.aborted; i += 4) {
     const batch: Candidate[] = [];
     const results = await Promise.all(queue.slice(i, i + 4).map(async job =>
       ({ ...job, ...await lookup(job.row, job.local) })));
@@ -67,7 +76,16 @@ async function run() {
   console.log({ checked, skipped, proposed, written, unresolved, dryRun: !apply });
 }
 
-try { await exclusive('enrichment', run, 0); }
+try {
+  do {
+    await exclusive('enrichment', run, 0);
+    if (!values.watch || stop.signal.aborted) break;
+    console.log('Waiting one hour until the next pass. Press Ctrl+C to stop.');
+    await sleep(3_600_000, undefined, {signal:stop.signal}).catch(error => {
+      if (!stop.signal.aborted) throw error;
+    });
+  } while (!stop.signal.aborted);
+}
 catch (error) {
   console.error(error instanceof Error && error.message.startsWith('Already running:') ? error.message :
     'Enrichment stopped. Check configuration, locks and Sheets access. Re-read the library before retrying.');

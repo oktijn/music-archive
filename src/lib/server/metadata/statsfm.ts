@@ -34,14 +34,20 @@ export function failure(error: unknown): Issue {
   return 'unexpected';
 }
 
-export function daily(raw: unknown, now: number, currentDay?: number) {
+function buckets(raw: unknown, now: number) {
   const data = z.object({ items: z.object({ days: z.record(z.string(), z.object({ durationMs: ms })) }) }).parse(raw);
   const { dates, today } = weeks(now);
   const byTime = new Map(Object.entries(data.items.days).map(([key, day]) => [Date.parse(key), day.durationMs]));
   const expected = dates.slice(0, today + 8);
-  if (currentDay !== undefined && !byTime.has(expected.at(-1)!)) byTime.set(expected.at(-1)!, currentDay);
-  if (expected.length !== byTime.size || expected.some(d => !byTime.has(d))) throw new WindowMismatch();
-  return expected.map(d => byTime.get(d)!);
+  if (Object.keys(data.items.days).length !== byTime.size ||
+      [...byTime.keys()].some(d => !expected.includes(d))) throw new WindowMismatch();
+  return expected.map(d => byTime.get(d));
+}
+
+export function daily(raw: unknown, now: number) {
+  const values = buckets(raw, now);
+  if (values.some(d => d === undefined)) throw new WindowMismatch();
+  return values.map(d => d!);
 }
 
 export function ranked(raw: unknown) {
@@ -65,22 +71,30 @@ async function get(path: string): Promise<unknown> {
   return response.json();
 }
 
-// Never assume a missing bucket means silence. Check just the partial day if omitted.
-export async function activity(raw: unknown, now: number, todayStats: () => Promise<unknown>) {
-  try { return daily(raw, now); }
-  catch (error) {
-    if (!(error instanceof WindowMismatch)) throw error;
-    const { dates, today } = weeks(now);
-    daily(raw, now, 0); // Confirm the only missing key is today before making another request.
-    const extra = z.object({ items: z.object({ durationMs: ms }) }).parse(await todayStats());
-    if (extra.items.durationMs > now - dates[today + 7] + 3_600_000) throw error;
-    return daily(raw, now, extra.items.durationMs);
-  }
+// The per-day endpoint can omit silent days. Confirm gaps with one independent
+// aggregate over the same interval. Never extrapolate from the recent feed.
+export async function activity(raw: unknown, now: number, aggregate: (after: number) => Promise<unknown>) {
+  const values = buckets(raw, now);
+  const missing = values.filter(v => v === undefined).length;
+  if (!missing) return values.map(v => v!);
+  const { dates, today } = weeks(now);
+  const partialOnly = missing === 1 && values.at(-1) === undefined;
+  const start = dates[partialOnly ? today + 7 : 0];
+  const response = await aggregate(start);
+  const total = z.object({items:z.object({durationMs:ms})}).parse(response).items.durationMs;
+  if (total > now - start + 3_600_000) throw new WindowMismatch();
+  const known = values.reduce<number>((sum,d) => sum + (d ?? 0), 0);
+  if (!partialOnly && known !== total) throw new WindowMismatch();
+  return values.map(v => v ?? (partialOnly ? total : 0));
 }
 
 function file(user: string) { return '.cache/listening/v2-' + digest(user) + '.json'; }
 async function saved(user: string): Promise<Listening | null> {
-  try { return JSON.parse(await readFile(file(user), 'utf8')); }
+  try {
+    const data = JSON.parse(await readFile(file(user), 'utf8'));
+    if (!data?.observed || !data.issues || !Number.isFinite(data.checkedAt)) return null;
+    return data;
+  }
   catch { return null; }
 }
 
@@ -120,7 +134,7 @@ async function refresh(user: string): Promise<Listening> {
   const [days, genres, plays] = await Promise.all([
     reading('days', async () => activity(
       await get(base + 'streams/stats/per-day' + query(dates[0]) + '&timeZone=' + encodeURIComponent(zone)),
-      now, () => get(base + 'streams/stats' + query(dates[today + 7])))),
+      now, after => get(base + 'streams/stats' + query(after)))),
     reading('genres', () => get(base + 'top/genres' + query(start)).then(ranked)),
     reading('recent', () => get(base + 'streams/recent').then(recent))
   ]);

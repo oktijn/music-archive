@@ -10,10 +10,12 @@ const other = {...row,id:'c',artist:'Two',groupId:null,status:'Wishlist' as cons
 it('deduplicates editions, distinguishes namesakes and respects both sources', () => {
   const all = [row,edition,other,{...row,deletedAt:'yesterday',id:'trash',groupId:null}];
   expect(eligible(all,true,true)).toEqual([row,other]);
+  expect(eligible([{...other,year:null,genres:[]}],true,true)).toEqual([]);
   expect(eligible(all,true,false)).toEqual([row]);
   expect(eligible(all,false,true)).toEqual([other]);
   expect(draw([row,other], ['group'])).toBe(other);
   expect(outcome(row,edition,1)).toBe(6);
+  expect(outcome({...row,groupId:null},row,2)).toBe(5);
   expect(outcome(row,other,1)).toBeNull();
 });
 
