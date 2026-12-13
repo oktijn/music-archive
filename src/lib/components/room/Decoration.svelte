@@ -2,7 +2,6 @@
   import { interiorImage, type Decoration } from '../../room/catalogue.ts';
   import type { Release } from '../../music/release.ts';
   import Artwork from '../Artwork.svelte';
-  import Stereo from './Stereo.svelte';
 
   let { item, view, open, album, small = false }: {
     item:Decoration; view:string; open:boolean; album?:Release; small?:boolean
@@ -17,8 +16,6 @@
         <img alt="" src={interiorImage(asset,small)} class:hidden={i !== Number(open)} />
       {/if}
     {/each}
-  {:else if item.category === 'stereo'}
-    <Stereo />
   {:else if item.category === 'album' && album}
     <Artwork release={album} large={!small} />
   {:else if item.asset}

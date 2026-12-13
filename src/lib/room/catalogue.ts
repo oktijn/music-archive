@@ -1,5 +1,5 @@
 export type Level = 'upper' | 'lower';
-export type Category = 'couch' | 'sofa' | 'plant' | 'stereo' | 'window' | 'album' | 'painting';
+export type Category = 'couch' | 'sofa' | 'plant' | 'window' | 'album' | 'painting';
 
 export interface Decoration {
   id: string;
@@ -9,7 +9,6 @@ export interface Decoration {
   ratio: number;
   scale: number;
   asset?: string;
-  unique?: boolean;
   interaction?: 'open';
 }
 
@@ -32,9 +31,8 @@ export const decorations: Decoration[] = [
   ...furniture('plant', 1.48, [
     ['plant1','Tall broadleaf',910], ['plant2','Small fern',308], ['plant3','Palm',1080], ['plant4','Glossy leaf',438]
   ]),
-  {id:'stereo', name:'Turntable console', category:'stereo', level:'lower', ratio:.92, scale:1.04},
   {id:'window', name:'Casement window', category:'window', level:'upper', ratio:1280/1120, scale:1.12,
-    interaction:'open', unique:true},
+    interaction:'open'},
   {id:'album', name:'Framed album', category:'album', level:'upper', ratio:1, scale:.69}
 ];
 

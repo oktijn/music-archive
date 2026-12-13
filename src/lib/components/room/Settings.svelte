@@ -1,25 +1,37 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { decoration, decorations, floors, interiorImage, locations, views, walls, type Level } from '../../room/catalogue.ts';
-  import { compatible, ownedArtwork, type RoomConfig } from '../../room/configuration.ts';
+  import Profile from './Profile.svelte';
+  import { hashName } from '../../music/color.ts';
+  import { changed, type Preferences, type Profile as Account, compatible, ownedArtwork, type RoomConfig } from '../../room/configuration.ts';
   import type { Release } from '../../music/release.ts';
   import Decoration from './Decoration.svelte';
 
-  let { config, records, save, close, busy, error }: {
-    config:RoomConfig; records:Release[]; save:(room:RoomConfig)=>void; close:()=>void; busy:boolean; error:string
+  let { config, profile, records, save, close, busy, error, updated, refreshing, refresh }: {
+    config:RoomConfig;profile:Account;records:Release[];save:(preferences:Preferences)=>void;
+    close:()=>void;busy:boolean;error:string;updated?:Date;refreshing:boolean;refresh:()=>void
   } = $props();
 
+  const images = import.meta.glob<string>('/assets/mininterface/*.png',{eager:true,query:'?url',import:'default'});
+  const wish = $derived(records.find(r => !r.deletedAt && r.status === 'Wishlist'));
+  const portraits = $derived(['home','shelf1','shelf' + (2 + hashName(wish?.id ?? '') % 8)]);
+  let account = $state(untrack(()=>structuredClone(profile)));
+  let tab = $state(0);
+  let reading = $state(false);
+  let tabs:HTMLDivElement;
   let dialog: HTMLDialogElement;
   let draft = $state(untrack(() => structuredClone(config)));
+  const dirty = $derived(changed({config,profile},{config:draft,profile:account}));
   let index = $state(0);
   let level = $state<Level>('lower');
   const levels: Level[] = ['upper','lower'];
   const names = ['Home','Collection','Wishlist'];
   const selected = $derived(draft.positions[index][level]);
-  const owned = $derived(records.filter(r => r.status === 'Owned' && !r.deletedAt)
+  const owned = $derived(records.filter(r => r.status === 'Owned' && !r.deletedAt && compatible(draft,index,'upper','album',r.id))
     .sort((a,b) => a.artist.localeCompare(b.artist) || a.title.localeCompare(b.title)));
   const currentAlbum = $derived(ownedArtwork(owned, selected?.releaseId) ?? owned[0]);
-  const blocked = $derived(!compatible(draft,index,'upper','window'));
+  const options = $derived(decorations.filter(d => d.category === 'album'
+    ? level === 'upper' && owned.length : compatible(draft,index,level,d.id)));
   const keys = <T extends object>(list:T) => Object.keys(list) as (keyof T)[];
 
   function choose(id: string) {
@@ -36,8 +48,24 @@
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="room-title" oncancel={e => { e.preventDefault(); if (!busy) close() }}>
-  <header><h2 id="room-title">Room settings</h2><span>Choose an upper or lower slot</span></header>
-  <div class="inside" inert={busy}>
+  <header><h2 id="room-title">Settings</h2>
+    <div role="tablist" aria-label="Settings" bind:this={tabs}>
+      {#each ['Room customization','Account'] as label,i}
+        <button role="tab" id={'tab-'+i} aria-selected={tab===i} aria-controls="tab-panel" tabindex={tab===i ? 0 : -1}
+          onclick={()=>tab=i} onkeydown={e=>{
+            if (['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) {
+              e.preventDefault();
+              tab = e.key==='Home' ? 0 : e.key==='End' ? 1 : 1-i;
+              tabs.querySelectorAll('button')[tab].focus();
+            }
+          }}>{label}</button>
+      {/each}
+    </div>
+  </header>
+  <div class="inside" inert={busy} role="tabpanel" id="tab-panel" aria-labelledby={'tab-'+tab}>
+    {#if tab === 1}
+      <Profile bind:profile={account} bind:reading />
+    {:else}
     <div class="model" data-wall={draft.wall} data-floor={draft.floor} role="group" aria-label="Room miniature">
       {#each draft.positions as pos,i}
         <div class="pair">
@@ -45,31 +73,26 @@
             {@const placed = pos[side]}
             {@const item = decoration(placed?.id)}
             {@const label = locations[i] + ' · ' + side + ' · ' + (item?.name ?? 'Empty')}
-            <button title={label} aria-label={label} aria-pressed={i === index && side === level}
+            <button class:occupied={item} title={label} aria-label={label} aria-pressed={i === index && side === level}
               onclick={() => {index = i; level = side}}>
               {#if item}
                 <span class="sample" style:--ratio={item.ratio} style:--scale={item.scale}>
-                  <Decoration {item} view={draft.view} open={draft.open} album={ownedArtwork(owned, placed?.releaseId)} small />
+                  <Decoration {item} view={draft.view} open={draft.open} album={ownedArtwork(records, placed?.releaseId)} small />
                 </span>
               {:else}<span class="plus">+</span>{/if}
             </button>
           {/each}
         </div>
         {#if i < 3}
-          <div class="mini" class:amp={i === 0}>
-            <div></div><div></div><div></div>
-            <strong title={names[i]}>{names[i]}</strong>
-          </div>
+          <img class="mini" src={images['/assets/mininterface/' + portraits[i] + '.png']} alt={names[i]} title={names[i]}/>
         {/if}
       {/each}
     </div>
 
-    <h3 class="eyebrow">{locations[index]} · {level === 'lower' ? 'Floor' : 'Wall'}</h3>
-    <div class="choices" role="group" aria-label="Decorations">
+    <div class="choices" role="group" aria-label={locations[index] + ' ' + level + ' decorations'}>
       <button aria-pressed={!selected} onclick={() => choose('')}><span>—</span>Empty</button>
-      {#each decorations.filter(d => d.level === level) as item}
-        {@const unavailable = !compatible(draft,index,level,item.id) || (item.id === 'album' && !owned.length)}
-        <button aria-pressed={selected?.id === item.id} disabled={unavailable} onclick={() => choose(item.id)}>
+      {#each options as item}
+        <button aria-pressed={selected?.id === item.id} onclick={() => choose(item.id)}>
           <span>
             <span class="sample" style:--scale={item.scale} style:--ratio={item.ratio}>
               <Decoration {item} view={draft.view} open={draft.open} album={currentAlbum} small />
@@ -79,9 +102,6 @@
         </button>
       {/each}
     </div>
-    {#if level === 'upper' && blocked}
-      <p>The window is already installed. Clear its slot to move it.</p>
-    {/if}
     {#if selected?.id === 'window'}
       <h3 class="eyebrow">Outside view</h3>
       <div class="views">
@@ -123,11 +143,21 @@
         </div>
       </div>
     </div>
+    {/if}
+    <p class="guide">Look around using ← → or A / D. Press 1 for Home, 2 for Collection or 3 for Wishlist. Swipe horizontally on touchscreens.</p>
   </div>
   <footer>
+    <div class="about">
+      <span>Music Archive v0.6 · © 2026 Tijn. All rights reserved.</span>
+      <span>{updated ? 'Checked ' + updated.toLocaleTimeString('en-GB') : 'Not checked'}
+        <button class="link" disabled={busy || refreshing} onclick={refresh}>{refreshing ? 'Checking…' : 'Refresh database'}</button>
+      </span>
+    </div>
     {#if error}<p role="alert">{error}</p>{/if}
-    <button class="hardware" disabled={busy} onclick={close}><span>Cancel</span></button>
-    <button class="hardware" disabled={busy} onclick={() => save($state.snapshot(draft))}><span><i class="lamp on"></i>{busy ? 'Saving…' : 'Save'}</span></button>
+    <button class="btn" disabled={busy} onclick={close}>Cancel</button>
+    <button class="hardware" disabled={busy || reading || !dirty} onclick={()=>save($state.snapshot({config:draft,profile:account}))}>
+      <span><i class="lamp" class:on={dirty}></i>{busy ? 'Saving…' : 'Save'}</span>
+    </button>
   </footer>
 </dialog>
 
@@ -138,27 +168,31 @@
   header,footer {display:flex;align-items:center;gap:12px;padding:14px 22px;position:sticky;z-index:2}
   header {top:0;background:var(--silver);color:#322f2c;justify-content:space-between}
   h2 {font:italic 600 24px Georgia,serif;text-shadow:0 1px #fff9}
-  header span,p {font:13px var(--mono)}
+  [role=tablist] {display:flex;gap:4px;padding:4px;background:#1a1918;border-radius:4px}
+  [role=tab] {padding:8px 12px;color:#ddd9ce;font-weight:600;font-size:13px}
+  [role=tab][aria-selected=true] {background:var(--silver);color:#242320;border-radius:2px}
+  .guide {font:13px/1.45 var(--sans);color:var(--muted)}
+  .about {margin-right:auto;display:grid;gap:4px;font:11px/1.4 var(--mono);color:var(--muted)}
+  .about button {margin-left:8px}
+  p {font:13px var(--mono)}
   p,label {margin-top:12px;color:var(--gold)}
-  footer {bottom:0;background:var(--metal);border-top:var(--rule);justify-content:flex-end}
+  footer {flex-wrap:wrap;bottom:0;background:var(--metal);border-top:var(--rule);justify-content:flex-end}
   footer p {margin:0 auto 0 0;color:#ffbaa0}
   .inside {padding:18px 22px}
   .model {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:end;gap:1%;position:relative;
     isolation:isolate;padding:12px 1.5% 18px;background:var(--wall);border:4px solid #171714;box-shadow:var(--bezel)}
   .model:before {content:'';position:absolute;inset:auto 0 0;height:24px;background:var(--floor);z-index:-1;
     box-shadow:inset 0 6px 6px #0003}
-  .mini {height:137px;display:grid;gap:5%;padding:6%;background:var(--timber);box-shadow:var(--join),1px 5px 5px #0005}
-  .mini div {background:repeating-linear-gradient(90deg,#282523 0 4%,#b5a283 4% 7%,#735448 7% 11%,#444 11% 18%);
-    box-shadow:inset 0 4px 5px #000b}
-  .mini.amp {height:110px;grid-template-rows:2fr 1fr 1fr auto}
-  .amp div {background:var(--silver)}
-  .amp div:first-child {background:var(--glass);border-block:3px solid #aeaaa2}
-  .mini strong {display:grid;place-items:center;font:italic 600 13px Georgia,serif;color:#fff4d5;text-shadow:0 1px 2px black}
+  .mini {width:100%;height:auto;max-height:144px;object-fit:contain;object-position:center bottom;filter:drop-shadow(1px 3px 3px #0006)}
+  .choices {margin-top:16px}
   .pair {display:grid;gap:6px}
-  .pair button {height:74px;border:1px dashed #817764;background:#8b7b6620;display:grid;place-items:center;container-type:size}
+  .pair button {height:74px;border:1px dashed #fff8df;background:#15141182;box-shadow:0 0 0 1px #221f19;
+    display:grid;place-items:center;container-type:size}
   .pair button:last-child {align-items:end}
-  .pair button:hover,.pair button[aria-pressed=true] {outline:2px solid #dc943e;outline-offset:-1px;background:#d18b352a}
-  .plus {color:#b99961;align-self:center;font:24px var(--mono)}
+  .pair button.occupied {border:1px solid #ebe4d6;background:#efe9dd66}
+  .pair button:hover {box-shadow:0 0 0 2px #191915,inset 0 0 0 3px #ffefb8}
+  .pair button[aria-pressed=true] {outline:3px solid #ffbc57;outline-offset:-2px;box-shadow:0 0 0 2px #442a0d;background:#99703999}
+  .plus {color:#fff3d4;text-shadow:0 1px 4px #000;align-self:center;font:24px var(--mono)}
   .sample {display:block;flex:none;aspect-ratio:var(--ratio);height:min(95cqh, 96cqw / var(--ratio), 72cqh * var(--scale))}
   .eyebrow {color:var(--gold);margin:18px 0 9px}
   .choices,.views,.options {display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:7px}
@@ -174,13 +208,11 @@
   .options i[data-floor] {background:var(--floor);background-size:260px}
   @media(max-width:700px){
     header,footer,.inside {padding:12px}
-    header span {display:none}
+    header {flex-wrap:wrap}
+    h2 {font-size:18px}
+    [role=tab] {font-size:12px;padding:7px}
+    .about {width:100%;font-size:10px}
     .finishes {grid-template-columns:1fr;gap:0}
-    .model {grid-template-columns:1fr .73fr 1fr .73fr 1fr .73fr 1fr}
-    .mini {height:94px}
-    .mini strong {font:600 10px var(--sans);writing-mode:vertical-rl;transform:rotate(180deg);margin:auto}
-    .mini:not(.amp) {grid-template-rows:1fr 1fr 1fr auto}
-    .mini.amp {height:91px}
     .pair button {height:48px}
     .choices,.views {grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}
     .choices button>span {height:46px}

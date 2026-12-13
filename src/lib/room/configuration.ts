@@ -11,24 +11,33 @@ export interface RoomConfig {
   open: boolean;
   positions: Position[];
 }
-export interface RoomSnapshot { config: RoomConfig; revision: string }
+export interface Profile { displayName:string; picture:string|null }
+export const blankProfile = ():Profile => ({displayName:'',picture:null});
+export interface Preferences {config:RoomConfig;profile:Profile}
+export interface RoomSnapshot extends Preferences { revision: string }
+export function changed(a:Preferences, b:Preferences) {
+  return JSON.stringify(a.config) !== JSON.stringify(b.config) ||
+    a.profile.displayName.trim() !== b.profile.displayName || a.profile.picture !== b.profile.picture;
+}
 
 export function defaultRoom(): RoomConfig {
   return {
     version:1, wall:'white', floor:'concrete', view:'view1', open:false,
     positions:[
       { upper:{id:'window'}, lower:{id:'couch1'} },
-      { upper:null, lower:{id:'stereo'} },
+      { upper:null, lower:null },
       { upper:null, lower:{id:'plant1'} },
       { upper:null, lower:{id:'sofa3'} }
     ]
   };
 }
 
-export function compatible(room: RoomConfig, index: number, level: Level, id: string) {
+export function compatible(room: RoomConfig, index: number, level: Level, id: string, releaseId?:string) {
   const item = decoration(id);
-  return item?.level === level && (!item.unique ||
-    !room.positions.some((pos,i) => i !== index && pos[level]?.id === id));
+  return item?.level === level && !room.positions.some((pos,i) => {
+    const other = pos[level];
+    return index !== i && other?.id === id && (id !== 'album' || releaseId === other.releaseId);
+  });
 }
 
 export function ownedArtwork(records: Release[], id?: string) {

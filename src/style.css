@@ -36,15 +36,15 @@
   --control:38px;
 }
 [data-wall=white] {--wall:#fff}
-[data-wall=black] {--wall:#1a1b1b}
-[data-wall=brick] {--wall:#8b5140 url('/clay.webp') center top / 896px auto repeat}
-[data-floor=hardwood] {--floor:#4f392b url('/boards.webp') center bottom / 1260px auto repeat}
+[data-wall=black] {--trim:#383632;--wear:.072;--wall:#1a1b1b}
+[data-wall=brick] {--trim:#5c4331;--wear:.13;--wall:#8b5140 url('/clay.webp') center top / 896px auto repeat}
+[data-floor=hardwood] {--floor:#4f392b url('/boards.webp') center bottom / 2420px auto repeat}
 [data-floor=carpet] {--floor:#632c3b url('/pile.webp') center bottom / 545px auto repeat}
 [data-floor=concrete] {--floor:#888681 url('/stone.webp') center bottom / 1680px auto repeat}
 * { box-sizing:border-box; }
 body { margin:0; font:15px/1.45 var(--sans); background:var(--wall);overflow-x:clip;
   color:var(--ink); min-height:100vh; display: flow-root; }
-html {scrollbar-gutter:stable}
+html {overflow:hidden}
 body:has(dialog[open]) { overflow:hidden; }
 ::selection { color:#110c06; background:var(--amber); }
 a { color:inherit; text-decoration:none; }
