@@ -69,8 +69,7 @@
   }
 
   $effect(()=>{
-    if(!round && pool.length)next();
-    if(round && !pool.some(row=>row.id===round?.id))next();
+    if(pool.length ? !pool.some(row=>row.id===round?.id) : !!round)next();
   });
 
   onMount(() => {

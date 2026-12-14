@@ -33,6 +33,7 @@
   aside {position:fixed;bottom:20px;left:20px;width:min(342px,calc(100vw - 40px));padding:16px 38px 16px 17px;
     background:var(--metal);color:var(--gold);font:14px/1.5 var(--sans);border:1px solid #756b57;border-radius:4px;
     box-shadow:0 6px 16px #0005;z-index:10}
+  :global(body:has(dialog[open])) aside{visibility:hidden}
   aside{pointer-events:none;padding:11px 15px;bottom:auto;top:88px;font-size:12px;width:min(310px,86vw)}
   aside span{display:none}
   @media(pointer:coarse){aside span{display:block}aside{top:105px}}

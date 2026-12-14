@@ -12,7 +12,7 @@ import { ArtworkStorage,encode } from '../src/lib/server/artwork/storage.ts';
 
 const apply=process.argv.includes('--apply') && !process.argv.includes('--dry-run');
 const env=process.env;
-const name=env.IMPORT_USERNAME||'tijn';
+const name=env.IMPORT_USERNAME||'';
 const email=env.IMPORT_EMAIL||name+'@archive.test';
 async function migrate(){
   if(!env.GOOGLE_SHEETS_ID || !env.GOOGLE_APPLICATION_CREDENTIALS || !/^[a-z0-9_]{3,30}$/.test(name))

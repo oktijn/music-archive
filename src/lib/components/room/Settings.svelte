@@ -22,9 +22,12 @@
   let reading = $state(false);
   let list=$state(untrack(()=>[...modules]));
   let dialog: HTMLDialogElement;
+  let content:HTMLDivElement;
   let draft = $state(untrack(() => structuredClone(config)));
-  const trim=$derived(draft.trim??defaultTrim(draft.wall));
-  const dirty = $derived(JSON.stringify({config,profile,modules})!==JSON.stringify({config:draft,profile:account,modules:list}));
+  const trim=$derived(draft.trim??defaultTrim(config.wall));
+  const baseline=$derived({...config,trim:config.trim??defaultTrim(config.wall)});
+  const proposed=$derived({config:{...draft,trim},profile:account,modules:list});
+  const dirty=$derived(JSON.stringify({config:baseline,profile,modules})!==JSON.stringify(proposed));
   let index = $state(0);
   let level = $state<Level>('lower');
   const levels: Level[] = ['upper','lower'];
@@ -57,11 +60,10 @@
     <nav aria-label="Settings">
       {#each ['Account & Privacy','Surfaces','Furniture','Amplifier Modules'] as title,i}
         {#if i===1}<h3 class="eyebrow">Room customization</h3>{/if}
-        <button aria-pressed={i===tab} onclick={()=>tab=i}>{title}</button>
+        <button aria-pressed={i===tab} onclick={()=>{tab=i;content.scrollTop=0}}>{title}</button>
       {/each}
     </nav>
-  <div class="inside" inert={busy}>
-    {#key tab}
+  <div class="inside" inert={busy} bind:this={content}>
     {#if tab === 0}
       <Profile bind:profile={account} bind:reading />
     {:else if tab===3}
@@ -155,7 +157,6 @@
       {/each}
     </div>
     {/if}
-    {/key}
   </div>
   </div>
   <footer>
@@ -167,7 +168,7 @@
     </div>
     {#if error}<p role="alert">{error}</p>{/if}
     <button class="btn" disabled={busy} onclick={close}>Cancel</button>
-    <button class="hardware" disabled={busy || reading || !dirty} onclick={()=>save($state.snapshot({config:draft,profile:account,modules:list}))}>
+    <button class="hardware" disabled={busy || reading || !dirty} onclick={()=>save($state.snapshot(proposed))}>
       <span><i class="lamp" class:on={dirty}></i>{busy ? 'Saving…' : 'Save'}</span>
     </button>
   </footer>

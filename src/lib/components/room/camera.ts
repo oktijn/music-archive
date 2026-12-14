@@ -8,7 +8,7 @@ export function spacing(width:number,unit:number,spans:number[]){
 }
 
 export function overview(view:number,height:number,tallest:number,left:number,right:number){
-  const scale=Math.max(view<700?.47:.32,Math.min(.86,view/(right-left),height/tallest));
+  const scale=Math.max(view<700 ? .47 : .32,Math.min(.86,view/(right-left),height/tallest));
   const half=Math.min(view/scale,right-left)/2;
   return {scale,center:(left+right)/2,min:left+half,max:right-half};
 }
@@ -34,7 +34,7 @@ export function camera(room:HTMLElement,world:HTMLElement,navigate:(i:number)=>v
     paint();
   }
   function clamp(){
-    if(!moving && screen.scrollTop<minimum-0.5)screen.scrollTop=Math.ceil(minimum);
+    if(!moving && screen.scrollTop<Math.round(minimum))screen.scrollTop=Math.round(minimum);
   }
   function measure(){
     const atBottom=bottom-screen.scrollTop<3;
@@ -80,7 +80,7 @@ export function camera(room:HTMLElement,world:HTMLElement,navigate:(i:number)=>v
       const ease=t*t*(3-2*t);
       const target=index<0?wide.center:layout.places[index];
       x=startX+(target-startX)*ease;
-      scale=initial+((index<0?wide.scale:1)-initial)*ease-(between?.08*Math.sin(Math.PI*ease):0);
+      scale=initial+((index<0?wide.scale:1)-initial)*ease-(between ? .08*Math.sin(Math.PI*ease) : 0);
       screen.scrollTop=startY+(bottom-startY)*ease;
       paint();
       if(t<1)frame=requestAnimationFrame(animate);

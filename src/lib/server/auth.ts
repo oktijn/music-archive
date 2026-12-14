@@ -16,7 +16,7 @@ export function createAuth() {
   return betterAuth({
     appName:'Music Archive',database:pool,baseURL:origin,secret:env.BETTER_AUTH_SECRET,
     trustedOrigins:[origin],logger:{disabled:true},
-    advanced:{useSecureCookies:origin.startsWith('https:'),ipAddress:{disableIpTracking:true},
+    advanced:{cookiePrefix:'archive-'+new URL(origin).port,useSecureCookies:origin.startsWith('https:'),ipAddress:{disableIpTracking:true},
       defaultCookieAttributes:{httpOnly:true,sameSite:'lax'}},
     emailAndPassword:{enabled:true,requireEmailVerification:true,minPasswordLength:12,maxPasswordLength:128,
       revokeSessionsOnPasswordReset:true,resetPasswordTokenExpiresIn:1800,

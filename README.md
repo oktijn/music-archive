@@ -1,37 +1,67 @@
-# Music Archive v0.6
+# Music Archive v0.7
 
-A personal catalogue of physical music. SvelteKit, Svelte 5, strict TypeScript and CSS run on Node. Google Sheets remains the authoritative library. **Edits are live.** There is no login. Keep the application on loopback.
+A private, locally hosted SvelteKit application for personal music rooms. PostgreSQL is the only live database. Google Sheets is a read-only import source. Keep the app on loopback while evaluating this release.
 
-## Installation
+## Local setup
 
-Use Node.js 24.12+ or 26 and npm. In PowerShell, from the project directory, run `npm.cmd ci`. If needed, copy `.env.example` to `.env`. Preserve any existing environment file. Enable the Google Sheets API, grant the service account Editor access to the private workbook and keep its key outside the checkout.
+Use Node 24.14+ or Node 26 with npm. From the repository root in PowerShell, run `npm.cmd ci`. Copy [.env.example](.env.example) to `.env` only if no local file exists. Never copy secrets into the example. Choose one PostgreSQL setup.
 
-| Private setting | Purpose |
-| --- | --- |
-| `GOOGLE_APPLICATION_CREDENTIALS` | Absolute service account JSON path. Windows paths can use forward slashes. |
-| `GOOGLE_SHEETS_ID` | Spreadsheet ID |
-| `MUSICBRAINZ_CONTACT` | Optional contact URL or email for the user agent. Defaults to the maintainer’s GitHub profile. |
-| `STATSFM_USERNAME` | Optional public profile username. Leave blank to disable Stats.fm. |
-| `ARTWORK_DIR` | Writable cover folder, default `.local/artwork` |
-| `DISCOGS_DATA_DIR` | Optional folder of open catalogue extracts for matching saved Discogs IDs |
+- **Portable Windows** — extract the [EDB PostgreSQL 18 Windows binaries](https://www.enterprisedb.com/download-postgresql-binaries) into the ignored `.local/pgsql` directory with `bin`, `lib` and `share` underneath. Run `npm.cmd run db:start`. For a new cluster, leave DATABASE_URL and BETTER_AUTH_SECRET empty so the helper generates them. The helper uses SCRAM, IPv4 loopback port 55437, an application role named archive, databases archive and archive_test, and private files in `.local`. Run `npm.cmd run db:stop` to stop it. Keep the cluster password and database directory together.
+- **Compose for development** — set a strong POSTGRES_PASSWORD and run `docker compose up -d db`. The volume persists across restarts. Create a non-superuser login for the app and make it owner of the empty archive database using a private administrator session. Set DATABASE_URL to `postgresql://<role>:<url-encoded-password>@127.0.0.1:55437/archive`. Use a separate database named archive_test for the integration checks. Keep admin credentials out of the web process. The two setups use the same local port.
 
-Keep custom directories outside the public checkout. Restart after changing settings. Run `npm.cmd run dev` and open [localhost:5173](http://localhost:5173).
+Set BETTER_AUTH_URL to `http://127.0.0.1:5173` without a trailing slash. Use a unique random BETTER_AUTH_SECRET of at least 32 bytes. Keep MAIL_MODE set to `local` for testing. Set MUSICBRAINZ_CONTACT to a suitable project contact. Never commit `.env`, the mailbox, database, keys, caches, exports or backups.
 
-| Command | Purpose |
-| --- | --- |
-| `npm.cmd run check` | Check Svelte and TypeScript |
-| `npm.cmd test` | Run isolated Vitest tests |
-| `npm.cmd run build` | Build the Node application |
-| `npm.cmd run preview` | Preview the production build on localhost |
-| `npm.cmd run enrich -- --dry-run --limit 6` | Preview enrichment for up to six eligible releases |
-| `npm.cmd run enrich -- --apply --limit 12` | Write verified missing fields to Sheets |
-| `npm.cmd run enrich -- --apply --watch` | Run an immediate pass and repeat hourly while this process is running |
+```powershell
+npm.cmd run db:setup
+# Optional v0.6 import goes here, before registering the owner
+npm.cmd run dev
+```
+
+Open [the local archive](http://127.0.0.1:5173). To use the built server instead, run `npm.cmd run build` then `npm.cmd start`. This launcher binds only to the configured IPv4 loopback port. Stop one server before using the same address for the other. Restart after changing private configuration.
+
+## Read-only migration
+
+Skip this section for a new installation. Freeze old writers and stop the v0.6 worker before cutover. Keep the old checkout, local files and an independent backup of the sheet and uploads. Set GOOGLE_APPLICATION_CREDENTIALS to an external service-account JSON path, GOOGLE_SHEETS_ID to the source ID, IMPORT_USERNAME to the owner handle and optionally IMPORT_EMAIL to an address you control. The local mailbox uses a synthetic `<username>@archive.test` address by default. STATSFM_USERNAME seeds only the imported account. ARTWORK_DIR optionally points at the previous private artwork directory.
+
+```powershell
+npm.cmd run migrate -- --dry-run
+npm.cmd run migrate -- --apply
+```
+
+Run both first with DATABASE_URL pointing at a disposable database initialized with `db:setup`. Repeat the dry run and apply on the intended empty database only after checking the comparison. The [importer](scripts/migrate.ts) reads all four tabs in formula and value modes with a read-only scope. It writes and rereads a private snapshot in `backups/`, preserving the old Statistics, Configuration, artwork formulas and reserved columns. The sheet remains unchanged. Library A–T and Trash A–U are [validated and mapped](src/lib/server/sheets/mapping.ts). Catalogue note completions are the existing release metadata. Stable IDs, acquisition data, deletion timestamps, local artwork associations, retry history, profile and room are compared during the transaction. An unexpected source change or failed comparison aborts it. A dry run rolls back database changes. A repeat import checks the original import marker and refuses divergence instead of merging new edits. Keep the original media directory separately from the JSON snapshot.
+
+After cutover remove Sheets access from the web and worker environments. Keep the migration source offline or read-only. Rolling back to v0.6 requires stopping v0.7 first and reconciling later PostgreSQL edits separately. There is no reverse sync.
+
+## Accounts and email
+
+On a fresh installation use **Create account**. For the imported private account, use **Sign in → Resend verification**, verify the email and then use **Forgot password** to set the initial password. Use the same address for both steps. No shared password is set.
+
+In local mode each letter is a new JSON file in `.local/mail`. Open the file locally, visit its `url` in the same browser, then confirm the action. Verification expires in one hour and reset in 30 minutes. Request a fresh link if needed. Closing the verification dialog does not establish a session. Keep this folder confidential and clear expired letters. Only switch to MAIL_MODE=resend after verifying your own sender domain and configuring RESEND_API_KEY and MAIL_FROM. Test deliverability, domain authentication, bounces and rate limits privately first.
+
+[Better Auth](https://better-auth.com/docs/concepts/database) manages passwords, OAuth, recovery and database sessions. Sessions use HttpOnly SameSite=Lax cookies, secure on HTTPS, and expire after seven days. Sign out and back in within ten minutes of sensitive changes. Security actions apply immediately. Settings requires an explicit Save for room, privacy and profile changes. Account deletion requires typing DELETE and the current password for password-backed accounts. It removes live records, linked identities, relationships and reports involving the account. Backups and private caches have separate retention.
+
+### Optional sign-in providers
+
+Configure client IDs and secrets server-side and restart. Register the exact origin plus the path in each provider console. Missing credentials keep the associated controls disabled. OAuth uses Better Auth’s state and PKCE flows. Identity connections confer no listening permissions.
+
+| Provider | Environment | Callback | Behavior |
+| --- | --- | --- | --- |
+| [Google](https://developers.google.com/identity/openid-connect/openid-connect) | GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET | `/api/auth/callback/google` | OpenID, email and profile. New users receive an editable generated handle. Link a matching address explicitly in Settings. |
+| [Spotify](https://developer.spotify.com/personal/documentation/web-api/reference/get-current-users-profile) | SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET | `/api/auth/callback/spotify` | First connect in a verified account. Later sign-ins resolve the immutable account_id against that connection. No listening scope, provider email or automatic registration. |
+
+Spotify’s [Personal access restrictions](https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security) include a five-user allowlist and developer Premium requirements. Review the [December tier changes](https://developer.spotify.com/personal/documentation/web-api/references/changes/december-2026) before considering any public integration. Test actual consent, denied consent, linking and unlinking with your own clients. Do not rely on an untested external method as your only recovery option.
+
+## Rooms and privacy
+
+Open a known handle at `/u/<username>`, optionally followed by `/collection`, `/wishlist` or `/overview`. Root destinations show your own archive after sign-in. Room URLs change with usernames. Stable account IDs preserve ownership and social links. Unlisted rooms are visible to anyone knowing the URL, including signed-out visitors. Use **Private room** for owner-only access. Public responses omit financial and acquisition data, saved wishlist formats, trash, listening configuration and owner-only modules. You can independently hide follower and following lists. Counts remain visible. Blocks remove follows and likes in both directions and deny mutual signed-in access. Reports are stored for future review.
+
+Settings opens on Account & Privacy. Upload a still JPEG, PNG or WebP up to 2 MiB and 36 MP. Portraits become 320 px WebP. The bio supports basic Markdown, line breaks and HTTP(S) links. Raw HTML and embedded content are excluded. Customize walls, floors and individual trim variants under Surfaces. In Furniture choose one of eight slots, clear an item before moving it, and select only owned releases for frames. The room allows one window. Use Amplifier Modules to reorder or remove panels. The profile always stays at the bottom. The Save lamp indicates pending edits. Cancel discards them. Version and database refresh are in the footer.
+
+The [catalogue](src/lib/room/catalogue.ts), [module order and trim variants](src/lib/room/modules.ts) and CSS material tokens are separate from room state. Dev and build generate WebP derivatives from authorized originals in `assets/interior`. The [miniature registry](src/lib/room/miniatures.ts) loads the custom previews. Inventory, disabled reward policies and an idempotent audit ledger reserve space for future progression. No rewards are issued.
 
 ## Browsing and editing
 
-Use **← / A** and **→ / D** to move through Home, Collection and Wishlist, wrapping at either end. **1**, **2** and **3** go directly to those destinations. Use the header menu or swipe horizontally on touchscreens. Shortcuts pause during input, dialogs and Settings. Focused spines keep their own arrow keys. The first-visit tip is remembered in this browser. Settings repeats the shortcuts.
-
-The fixed header sits above one scrollable room. Its camera moves the wall, floor and furniture together. On route changes the room keeps the same distance from the bottom when possible and eases to the nearest position on shorter pages. The three URLs support browser history and reduced motion.
+Use **← / A**, **→ / D**, **1–3**, swipe, drag or the header selector. Escape dismisses the active modal first, then enters overview. Choose a destination to return. Wide rooms support edge panning, dragging and arrow keys. All three stations share one measured coordinate system. The camera moves them together and arrives at the bottom. Each destination limits vertical scrolling to its own furniture. Keyboard shortcuts pause in form controls and dialogs.
 
 CDs and vinyl have separate fixed-height rows. Owned copies always use the physical format. [Wishlist allocation](src/lib/music/formats.ts) runs on the full active wishlist before filters. It keeps an artist together using the majority of their previous per-ID assignments. Ties reduce imbalance. If the split exceeds 56/44, the cheapest whole-artist moves are considered first. A large discography can outweigh that target. Wishlist placement never changes the saved format. New wishes leave it blank. A user must choose the purchased format on acquisition, even for an older wish with a saved format.
 
@@ -52,22 +82,9 @@ Genre and style chips in Catalogue notes and Edit use the [MusicBrainz API](http
 - The server combines the official genre list (`genre/all?fmt=txt`) with positive-vote community tags on the current release group (`inc=tags`). Community coverage is limited to that group. A missing group leaves official genres available. Existing values outside the vocabulary remain editable.
 - New manual tags are verified again on save. A provider outage can limit suggestions or prevent a new tag from being verified. Retry after the service recovers. Successful vocabulary lists are cached in `.cache/vocabulary` for 30 days. Requests share the [MusicBrainz rate limit](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting) with search and the worker.
 
-## Room settings
-
-Choose **Settings → Room customization**. Pick a wall or floor slot and select an object or **Empty**. Clear an object to move it. Each furniture asset, framed release and the window can appear once. Change the view in Settings and open or close the window in the room. Floor pieces can be partly outside the viewport.
-
-**Account** holds a local display name and optional portrait. Choose a still JPEG, PNG or WebP up to 2 MiB and 36 megapixels. The server re-encodes it as a WebP up to 320 px. This profile is shared across browsers using this installation. The lamp lights only for changed preferences. **Save** commits both tabs. **Cancel** or Escape discards changes. Version, copyright, last database check and **Refresh database** live at the bottom of Settings.
-
-- Back up Git-ignored `.local/room.json`. The [preferences repository](src/lib/server/room.ts) stores a version 2 envelope with [RoomConfig](src/lib/room/configuration.ts) v1 under `config` and `{displayName,picture}` under `profile`. The picture is an optional data URL. Legacy files are read in memory and upgraded on the next save. Retired console slots and repeated placements after the first are cleared. Missing files use white walls and concrete. Invalid or newer versions stay untouched. Saves check album ownership and revision before atomic replacement. Reload after a conflict. An ineligible mounted release disappears on archive refresh.
-- The [decoration catalogue](src/lib/room/catalogue.ts) separates stable IDs, names, categories, compatible levels, full canvas ratios, scale, assets and interaction rules from saved choices. Lower objects align to the floor. Upper objects align to the wall. Future availability rules can filter this catalogue and extend the same validation function. There are no unlocks or accounts.
-- To add furniture, place an authorized transparent PNG under `assets/interior/<asset>.png` and register its ID in the catalogue. For the existing 1080-pixel-high exports, add the original width to the appropriate category list. Other assets can specify their full width/height ratio directly. Keep each category’s shared scale and transparent padding. For a real framed painting, add a `painting` entry with level `upper`, asset basename, scale and ratio. No paintings were supplied. Framed records reuse the artwork cache.
-- `npm.cmd run interior` checks source ratios and generates WebP room images (up to 1440 px) and thumbnails (up to 240 px) under ignored `static/interior`. Dev and build run it automatically. Originals are preserved. The view and both casement images use the same 1280 × 1120 canvas, layer bounds and scaling. Keep those dimensions when adding views.
-- The [miniature registry](src/lib/room/miniatures.ts) loads transparent PNGs from `assets/mininterface`. Home uses `home.png`, Collection uses `shelf1.png` and the first active wish’s stable ID selects a variation from shelves 2–9. Vite explicitly allows this folder and watches the imports. If a Windows editor locks a file during a rename, finish saving and restart dev if needed. No polling is required.
-- Finish names live in the catalogue. The matching `data-wall` and `data-floor` rules in `src/style.css` drive both miniature and room surfaces. Surface textures and wear details are original procedural assets. Interior PNGs are project-supplied. Confirm redistribution permissions before publishing those files.
-
 ## Guess the album
 
-The amplifier’s vector display is decorative and uses no audio. It pauses outside the viewport and respects reduced motion. The album game sits below the listening log. No preview files, streaming credentials or audio permissions are needed.
+The amplifier’s vector display is decorative and uses no audio. It pauses outside the viewport and respects reduced motion. No preview files, streaming credentials or audio permissions are needed.
 
 Choose Collection, Wishlist or both before the first guess. Type a title or artist to open the scrollable list below the input, select an album and submit. Arrow keys and Enter also select a result. **Skip** and an empty submission both use an attempt. The six clues are cumulative.
 
@@ -80,7 +97,7 @@ Choose Collection, Wishlist or both before the first guess. Type a title or arti
 
 The [image service](src/lib/server/artwork/hint.ts) reduces trusted cached artwork to 1×1 or a blurred 7×7 before delivering hints. Unavailable images leave a message. The game shows the complete cover only once a round ends.
 
-A correct selection earns 6, 5, 4, 3, 2 or 1 point by attempt. Six misses reset the streak. Rounds are unlimited. Scores, attempt counts and recent picks use a separate browser storage key per origin (`music-archive:albums:1`). The earlier audio quiz’s stored data and any private clips are untouched.
+A correct selection earns 6, 5, 4, 3, 2 or 1 point by attempt. Six misses reset the streak. Rounds are unlimited. Signed-in scores are stored per account with a browser fallback. Guest play stays local. The imported owner automatically picks up a higher v0.6 round count from the original browser key when the game mounts on the same origin. Browser storage cannot cross hosts. If the previous address was localhost, temporarily run dev with BETTER_AUTH_URL set to http://localhost:5173 and `npm.cmd run dev -- --host localhost` in that original browser profile, sign in, check the score and return to the regular origin. The old key is retained.
 
 The game prefers well-described records and avoids immediate repeats. Editions sharing a MusicBrainz group count as one album. Otherwise the stable internal ID identifies the answer. Missing clues remain unavailable. This is a local personal game, with no server-side anti-cheating or shared leaderboard.
 
@@ -101,42 +118,24 @@ Owned releases come first. The worker verifies artist, title, known year and typ
 
 Label lookup requires a saved, matching edition. Optional Discogs support reads private extracts of openly licensed catalogue data, one `<Discogs release ID>.json` per release with integer `id`, strings `artist` and `title`, and string arrays `genres`, `styles` and `labels`. The app does not import [restricted Discogs API content](https://support.discogs.com/hc/en-us/articles/360009334593-API-Terms-of-Use). Unverified labels, identifiers and covers remain blank. The worker never guesses financial data, dates of acquisition, pressing years or formats.
 
-Apply mode batches up to four candidates, resolves current IDs, skips changed identities and populated targets, then reads back the written values. Unchanged unresolved entries back off exponentially from two hours to 30 days. Changes to a release make it eligible again. The worker and application share local write locks and provider clocks. Sheets has no atomic conditional row lock. Avoid external row moves during writes. Refresh and verify after a timeout.
+Apply mode uses the PostgreSQL repository, prioritizes owned entries across accounts, rechecks identities and empty fields inside owner transactions and reads back the result. Unresolved entries back off from two hours to 30 days. `--retry-transient` allows retry of transient errors after two minutes. Optional DISCOGS_DATA_DIR must be outside the web root.
 
-For a first backlog, increase `--limit` to cover the archive. After a temporary provider failure, `--retry-transient` allows a retry after two minutes without bypassing the shared provider clock. Unmatched and conflicting identities keep their normal backoff. When only a label is missing and no edition can be checked, use Catalogue notes. The worker skips such records.
-
-### Scheduling
-
-Starting the web app does not schedule writes. For a foreground worker run `npm.cmd run enrich -- --apply --watch`. Leave the terminal open. Ctrl+C requests a stop and the current batch can finish. Each pass reads the latest sheet and releases its lock before waiting. A fatal error stops the process for review. Run one scheduling method at a time.
-
-On Windows, use Task Scheduler with an hourly trigger, **Do not start a new instance**, the project directory as **Start in**, the absolute path to `node.exe` as **Program**, and these arguments after reviewing the dry run.
-
-```text
---env-file-if-exists=.env scripts/enrich.ts --apply --limit 12
+```powershell
+npm.cmd run enrich -- --dry-run --limit 12
+npm.cmd run enrich -- --apply --watch
 ```
 
-Use a local account with access to the key and data directories. Retire the earlier enrichment automation when switching to scheduled writes. Neither a scheduled task nor an automation change is performed by installing the app.
+Watch mode repeats hourly until stopped. Alternatively use one hourly Task Scheduler task or NAS cron entry with the project as the working directory and `node --env-file-if-exists=.env scripts/enrich.ts --apply --limit 12`. Share private `.local` and `.cache` between server and worker for locks, request clocks and caches. Run one scheduling method at a time.
 
-On a future NAS, build for that platform with native Sharp dependencies. Run the server and worker from the same directory with shared persistent `.local` and `.cache` paths. A sample hourly cron entry follows.
+## Storage and verification
 
-```cron
-15 * * * * cd /srv/music-archive && /usr/bin/node --env-file-if-exists=.env scripts/enrich.ts --apply --limit 12 >> .local/enrich.log 2>&1
-```
+PostgreSQL stores user accounts, profiles, scores, immutable shared album and edition snapshots, per-owner entries, uploaded cover bytes and retry state. [The repository](src/lib/server/postgres.ts) serializes edits per owner. The server resolves permissions from a verified session before accessing private data. New releases use random internal IDs. Trash remains recoverable for 30 days. Profile edits require a matching revision. Uploaded covers are limited to 12 MiB and 36 MP and re-encoded as WebP.
 
-Create `.local` first and rotate logs. For the built Node server set `HOST=127.0.0.1`, `PORT=3000`, `ORIGIN=http://127.0.0.1:3000` and `BODY_SIZE_LIMIT=13M`. Run `node --env-file=.env build/index.js`. Add access control before exposing the service to other devices.
+The private `.cache` holds rebuildable derivatives, tracklists, vocabulary, cover matches and listening reads. Missing covers return an empty response and fallback icon. Negative image entries last 15 minutes. A recently expired negative identity lookup can refresh in the background. Temporary provider failures cool down separately. A replacement changes the image key and the cached spine color.
 
-## Compatibility and backups
+Run `npm.cmd run check`, `npm.cmd test` and `npm.cmd run build`. For the two-account checks, use an isolated server and test shell with the same environment variables. Set DATABASE_URL to end with `/archive_test`, BETTER_AUTH_URL to `http://127.0.0.1:5187` and MAIL_MODE to `local`. Run `npm.cmd run db:setup`, then `npm.cmd start` after building. In the test shell run `npm.cmd run test:platform`. It uses generated accounts and intentionally exercises throttling. Wait five minutes between runs.
 
-- [Sheets mapping](src/lib/server/sheets/mapping.ts) retains Library A–T. L and M are reserved, unused legacy columns. Leave their headers in place. Labels, genres and styles use semicolons. Column A contains the image formula, P the stable ID and T the external artwork URL. Statistics and Configuration are untouched.
-- Trash adds a UTC deletion timestamp in U. Moves and restores copy live values and formulas and clear only the source cells. Restore is available for 30 days. Archive reads purge expired records. Permanent deletion requires confirmation.
-- Reads share a 30-second memory cache. Visible tabs check every minute and on focus. **Refresh database** forces a read. Writes check fresh records and update only changed cells.
-- Back up the sheet, `.local/artwork`, private clips and `.local/enrichment.json`. Uploads use hashed internal IDs and override remote art without writing local URLs into Sheets. Replacements invalidate derivatives and spine colors. Files remain on disk after permanent deletion. Preserve IDs on migration.
-- `.local/locks` coordinates processes. If a crash leaves a lock, verify its recorded process has stopped and no worker or server is using it before removing that specific lock. The private, rebuildable `.cache` contains listening data, cover matches, tracklists and image derivatives. Browser storage holds spine colors and scores.
-- Matching and tracklist caches retain results for 30 days and misses for one day. Hovering briefly warms a single tracklist. Details prefer a specific MusicBrainz release. A fallback album list uses an early official edition and may differ from your copy. Runtime requires all durations.
-
-## Public deployment
-
-**Keep this installation private.** The server trusts one local operator. Anyone with access can read and modify the archive. See the [readiness assessment](PUBLIC-READINESS.md) for the ownership map, access controls, provider obligations and a staged PostgreSQL migration. There is no public account or database migration in v0.6.
+Keep the installation private. See [deployment and restore notes](PUBLIC-READINESS.md) before considering another host.
 
 ## Code and rights
 

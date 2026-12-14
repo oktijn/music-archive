@@ -39,7 +39,7 @@
     modal.showModal();
     reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if(!reduced)flight=glide();
-    return ()=>{flight?.cancel();modal.close()};
+    return ()=>{flight?.cancel();modal.close();cover?.focus({preventScroll:true})};
   });
   function move(e: PointerEvent) {
     if (reduced || leaving || e.pointerType !== 'mouse') return;

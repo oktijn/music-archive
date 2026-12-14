@@ -73,12 +73,11 @@ export async function cover(row: Release, version: string, large: boolean) {
   if(version.startsWith('local-')) return encode(await artwork.read(row.id,version),large?1200:250);
   const file = imageFile(row.id, version, large);
   if((misses.get(file)??0)>Date.now()) return null;
-  const hit = await readFile(file).catch(() => null);
-  if (hit) return hit;
   if((outages.get(file)??0)>Date.now())throw Error('Retry later');
   const running = pending.get(file);
   if (running) return running;
-  const task = resolve(row, version, large).then(async bytes => {
+  const task = readFile(file).catch(async () => {
+    const bytes=await resolve(row,version,large);
     if (bytes) await writeAtomic(file, bytes).catch(() => {});
     else {
       if(misses.size>=2000) misses.delete(misses.keys().next().value!);

@@ -52,6 +52,7 @@
   }
   async function init(){
     generation++;
+    windowOverride=undefined;
     ready=false;loading=true;editing=false;configuring=false;trash=false;selected=undefined;
     prompt=undefined;records=undefined;stored=undefined;error='';roomError='';
     try{
@@ -123,8 +124,16 @@
       if(match && /^[\w.-]+$/.test(match[2]))prompt={mode:match[1] as 'reset'|'verify',token:match[2]};
       if(failed)roomError='Sign-in failed. Check your provider. Link Spotify in Settings before signing in with it.';
     });
-    const updateIfDue = () => {
-      if (stored && !busy && !document.hidden && Date.now() - (updated?.getTime() ?? 0) >= 30_000) refresh();
+    const updateIfDue = async () => {
+      if(busy||loading||document.hidden)return;
+      try{
+        const next=await api<Session>('auth/session');
+        if(next.user?.id!==session.user?.id){await init();return}
+        if(stored && Date.now()-(updated?.getTime()??0)>=30_000){
+          if(!configuring&&!savingRoom)await reload().catch(()=>{});
+          await refresh();
+        }
+      }catch{error='Could not check the session. Reconnect and try again.'}
     };
     const timer = setInterval(updateIfDue, 60_000);
     window.addEventListener('focus', updateIfDue);
