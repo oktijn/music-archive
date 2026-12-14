@@ -4,7 +4,8 @@ import { pool,type Db } from './db.ts';
 import { digest } from './cache.ts';
 import { z } from 'zod';
 
-export const handle=z.string().trim().toLowerCase().regex(/^[a-z0-9_]{3,30}$/);
+import {normalizeName,usernamePattern} from '../room/credentials.ts';
+export const handle=z.string().transform(normalizeName).pipe(z.string().regex(usernamePattern));
 export async function identity(request:Request) {
   const session=await auth().api.getSession({headers:request.headers,query:{disableCookieCache:true,disableRefresh:true}});
   return session?.user.emailVerified ? {id:session.user.id,fresh:Date.now()-session.session.createdAt.getTime()<600000} : null;

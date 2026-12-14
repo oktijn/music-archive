@@ -1,44 +1,17 @@
-import {randomBytes} from 'node:crypto';
-import {readFileSync,readdirSync} from 'node:fs';
+import {letter,visitor,random} from './check-client.ts';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import {blankRelease} from '../src/lib/music/release.ts';
 import {initialScore,scoreAfter} from '../src/lib/music/game.ts';
 
-const origin='http://127.0.0.1:5187';
-if(!process.env.DATABASE_URL?.endsWith('/archive_test')||process.env.MAIL_MODE!=='local'||process.env.BETTER_AUTH_URL!==origin)
-  throw Error('Use an isolated test database and local mailbox on port 5187.');
-const random=()=>randomBytes(18).toString('hex');
-const pass=random();
-function letter(to:string,kind:string){
-  const found=readdirSync('.local/mail').filter(f=>f.endsWith('.json')).sort().reverse()
-    .map(f=>JSON.parse(readFileSync('.local/mail/'+f,'utf8'))).find(m=>m.to===to&&m.url.includes('#'+kind+'='));
-  if(!found)throw Error('Missing local test message');
-  return {token:decodeURIComponent(found.url.split('#'+kind+'=')[1])};
-}
-function visitor(){
-  let cookie='';
-  return async function api(path:string,body?:object,status=200,method=body?'POST':'GET',headers={}){
-    const res=await fetch(origin+'/api/'+path,{method,headers:{cookie,origin,'content-type':Buffer.isBuffer(body)?'image/png':'application/json',accept:'application/json',...headers},
-      body:Buffer.isBuffer(body)?new Uint8Array(body):body?JSON.stringify(body):undefined});
-    assert.equal(res.status,status,method+' '+path.split('?')[0]+' returned '+res.status+' expected '+status);
-    if(res.headers.getSetCookie().length){
-      const cookies=res.headers.getSetCookie();
-      if(path==='auth/login')assert(cookies.some(c=>/httponly/i.test(c)&&/samesite=lax/i.test(c)));
-      cookie=cookies.map(c=>c.split(';')[0]).join('; ');
-    }
-    const value=await res.json().catch(()=>({}));
-    if(path.startsWith('auth/'))assert(!value.token&&!value.session);
-    return value;
-  };
-}
+const pass='A'+random();
 async function account(){
   const api=visitor(),name='probe_'+random().slice(0,10),email=name+'@archive.test';
   await api('auth/register',{name,email,password:pass});
-  await api('auth/login',{login:name,password:pass},401);
+  await api('auth/login',{login:name,password:pass},403);
   const proof=letter(email,'verify');
   await api('auth/verify',proof);
-  await api('auth/verify',proof,429);
+  await api('auth/verify',proof,409);
   await api('auth/login',{login:name,password:pass});
   assert.equal((await api('auth/session')).user.username,name);
   return {api,name,email};
@@ -128,9 +101,9 @@ console.log('Verified follow back, lists, privacy, likes, reports, blocks and st
 await a.api('auth/logout',{});
 assert(!(await a.api('auth/session')).user);
 await guest('auth/forgot',{email:a.email});
-const token=letter(a.email,'reset'),password=random();
+const token=letter(a.email,'reset'),password='B'+random();
 await guest('auth/reset',{...token,password});
-await guest('auth/reset',{...token,password},400);
+await guest('auth/reset',{...token,password},409);
 await a.api('auth/login',{login:a.email,password});
 await a.api('auth/change',{current:password,password:pass});
 for(const {api} of [a,b]){

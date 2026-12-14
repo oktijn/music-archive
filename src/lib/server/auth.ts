@@ -1,7 +1,9 @@
 import { betterAuth } from 'better-auth';
 import { pool } from './db.ts';
 import {spotifyIdentity} from './spotify.ts';
-import { send } from './mail.ts';
+import {APIError,createAuthMiddleware} from 'better-auth/api';
+import {deliverLink,linkLifetime} from './mail.ts';
+import {passwordIssue,usernameIssue} from '../room/credentials.ts';
 
 const env=process.env;
 export const origin=env.BETTER_AUTH_URL || 'http://127.0.0.1:5173';
@@ -18,11 +20,19 @@ export function createAuth() {
     trustedOrigins:[origin],logger:{disabled:true},
     advanced:{cookiePrefix:'archive-'+new URL(origin).port,useSecureCookies:origin.startsWith('https:'),ipAddress:{disableIpTracking:true},
       defaultCookieAttributes:{httpOnly:true,sameSite:'lax'}},
-    emailAndPassword:{enabled:true,requireEmailVerification:true,minPasswordLength:12,maxPasswordLength:128,
-      revokeSessionsOnPasswordReset:true,resetPasswordTokenExpiresIn:1800,
-      sendResetPassword:({user,token})=>send({to:user.email,subject:'Reset your Music Archive password',url:origin+'/#reset='+encodeURIComponent(token)})},
-    emailVerification:{sendOnSignUp:true,autoSignInAfterVerification:false,expiresIn:3600,
-      sendVerificationEmail:({user,token})=>send({to:user.email,subject:'Verify your Music Archive email',url:origin+'/#verify='+encodeURIComponent(token)})},
+    hooks:{before:createAuthMiddleware(async ctx=>{
+      const signup=ctx.path==='/sign-up/email';
+      if(signup && usernameIssue(ctx.body?.name??''))throw new APIError('BAD_REQUEST',{message:'Invalid username.'});
+      if(signup||ctx.path==='/reset-password'||ctx.path==='/change-password'){
+        const problem=passwordIssue((signup?ctx.body?.password:ctx.body?.newPassword)??'');
+        if(problem)throw new APIError('BAD_REQUEST',{message:problem});
+      }
+    })},
+    emailAndPassword:{enabled:true,requireEmailVerification:true,minPasswordLength:4,maxPasswordLength:12000,
+      revokeSessionsOnPasswordReset:true,resetPasswordTokenExpiresIn:linkLifetime.reset,
+      sendResetPassword:({user,token})=>deliverLink('reset',user,token,origin)},
+    emailVerification:{sendOnSignUp:true,autoSignInAfterVerification:false,expiresIn:linkLifetime.verify,
+      sendVerificationEmail:({user,token})=>deliverLink('verify',user,token,origin)},
     user:{deleteUser:{enabled:true}},
     session:{expiresIn:7*86400,updateAge:86400,freshAge:600},
     account:{encryptOAuthTokens:true,accountLinking:{enabled:true,disableImplicitLinking:true,allowDifferentEmails:false,allowUnlinkingAll:false}},

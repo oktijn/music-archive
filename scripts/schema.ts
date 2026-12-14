@@ -13,10 +13,14 @@ try {
       await db.query(await readFile('scripts/007.sql','utf8'));
       await db.query('insert into schema_version values(7)');
     }
+    if(!(await db.query('select 1 from schema_version where version=71')).rowCount){
+      await db.query(await readFile('scripts/071.sql','utf8'));
+      await db.query('insert into schema_version values(71)');
+    }
     await db.query('create unique index if not exists auth_subject on account("providerId","accountId")');
     await db.query('create unique index if not exists auth_method on account("userId","providerId")');
   });
-  console.log('Database schema v7 ready');
+  console.log('Database schema v0.7.1 ready');
 } catch(error) {
   console.error('Schema setup failed', (error as {code?:string}).code||'Check local database configuration');
   process.exitCode=1;

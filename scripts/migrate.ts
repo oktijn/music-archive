@@ -1,3 +1,4 @@
+import {normalizeName,usernamePattern} from '../src/lib/room/credentials.ts';
 import { JWT } from 'google-auth-library';
 import { mkdir,readFile,writeFile } from 'node:fs/promises';
 import { randomBytes,randomUUID } from 'node:crypto';
@@ -12,10 +13,10 @@ import { ArtworkStorage,encode } from '../src/lib/server/artwork/storage.ts';
 
 const apply=process.argv.includes('--apply') && !process.argv.includes('--dry-run');
 const env=process.env;
-const name=env.IMPORT_USERNAME||'';
-const email=env.IMPORT_EMAIL||name+'@archive.test';
+const name=normalizeName(env.IMPORT_USERNAME||'');
+const email=env.IMPORT_EMAIL?.trim().toLowerCase()||name+'@archive.test';
 async function migrate(){
-  if(!env.GOOGLE_SHEETS_ID || !env.GOOGLE_APPLICATION_CREDENTIALS || !/^[a-z0-9_]{3,30}$/.test(name))
+  if(!env.GOOGLE_SHEETS_ID || !env.GOOGLE_APPLICATION_CREDENTIALS || !usernamePattern.test(name))
     throw Error('Configuration');
   const client=new JWT({keyFile:env.GOOGLE_APPLICATION_CREDENTIALS,scopes:['https://www.googleapis.com/auth/spreadsheets.readonly']});
   const base='https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(env.GOOGLE_SHEETS_ID);
@@ -81,7 +82,7 @@ async function migrate(){
       !isDeepStrictEqual(final.values.slice(0,2),source.values.slice(0,2))) throw Error('Source changed');
     console.log(existing?'Already imported':'Import verified','differences',differences.length);
   },!apply);
-  console.log(apply?'Committed. Use Resend verification and Forgot password for the initial account.':'Dry run rolled back.');
+  console.log(apply?'Committed. Use Sign in → Forgot password with the import email to start verification and password setup.':'Dry run rolled back.');
 }
 try {await migrate()} catch(e) {
   const message=(e as Error).message;
