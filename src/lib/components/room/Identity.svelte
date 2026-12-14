@@ -2,6 +2,7 @@
   import {goto} from '$app/navigation';
   import {reasons} from '../../room/account.ts';
   import {platform,api} from '../platform.ts';
+  import Avatar from '../Avatar.svelte';
   import Modal from '../Modal.svelte';
   import People from './People.svelte';
   const app=platform();
@@ -30,9 +31,10 @@
 </script>
 
 <div class="identity">
-  <div class="portrait">{#if p.picture}<img src={p.picture} alt=""/>{:else}{p.username[0].toUpperCase()}{/if}</div>
+  <div class="portrait"><Avatar picture={p.picture}/></div>
   <div class="info">
-    <h2>{p.displayName || '@'+p.username}</h2>{#if p.displayName}<span>@{p.username}</span>{/if}
+    {#if p.displayName}<strong>{p.displayName}</strong>{/if}
+    <h2>@{p.username}</h2>
     {#if room.self}<small>{p.private?'Private':'Unlisted'} · <a href={'/u/'+p.username}>Room link</a></small>{/if}
     <div class="counts">
       <button disabled={!room.self&&!p.followers} onclick={()=>panel='followers'}>{room.followers} followers</button>
@@ -70,13 +72,17 @@
 {/if}
 <style>
   .identity{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px;font:14px var(--mono);color:var(--face-text,var(--gold))}
-  .portrait{width:88px;aspect-ratio:1;display:grid;place-items:center;background:var(--glass);color:var(--gold);box-shadow:var(--bezel);border:4px solid #6f6b60;font:italic 42px Georgia}
-  img{width:100%;height:100%;min-height:0;object-fit:cover}
-  h2{font:italic 600 26px Georgia;margin-bottom:3px}
-  .info{flex:1;min-width:min(100%,170px);overflow-wrap:anywhere}
-  small{margin-left:12px}
+  .portrait{width:94px;aspect-ratio:1}
+  .info{flex:1;min-width:min(100%,180px);overflow-wrap:anywhere;container-type:inline-size}
+  strong{display:block;font:italic 600 20px Georgia;margin-bottom:6px}
+  h2{width:fit-content;max-width:100%;padding:9px 16px 10px;
+    background:linear-gradient(167deg,#ffffff0b 25%,#ffffff04 26% 52%,transparent 53%),var(--glass);
+    border:2px solid #494843;border-top-color:#373631;border-bottom-color:#b4aea0;border-radius:4px;
+    box-shadow:var(--bezel);font:500 clamp(13px,5.3cqw,20px)/1.25 var(--mono);letter-spacing:.025em;
+    color:#ffcb84;text-shadow:0 0 6px #f49c4a60}
+  small{display:block;margin-top:8px}
   a,.counts button:enabled:hover{text-decoration:underline;color:inherit}
   .counts{display:flex;gap:14px;font-size:12px;margin-top:8px;flex-wrap:wrap}
   .counts button{color:inherit}
-  @media(max-width:600px){h2{font-size:19px}small{margin-left:0}.portrait{width:54px}.identity{gap:8px}.info{min-width:120px}.counts{gap:6px}}
+  @media(max-width:600px){h2{padding:7px 9px}.portrait{width:62px}.identity{gap:8px}.info{min-width:120px}.counts{gap:6px}}
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import {api,connect,platform} from '../platform.ts';
+  import {passwordHint,passwordIssue} from '../../room/credentials.ts';
   import People from './People.svelte';
   const app=platform();
   const linked=(provider:string)=>app.session.methods.some(m=>m.provider===provider);
@@ -10,7 +11,10 @@
       if(action==='signout')await app.signOut();
       else if(action==='connect')await connect(provider!,true);
       else if(action==='change'){
-        await api('auth/change',{current,password});current=password='';message='Password changed.';
+        const issue=passwordIssue(password);
+        if(issue){message=issue;return}
+        await api('auth/change',{current,password});
+        current=password='';message='Your password has been changed successfully.';
       }else if(action==='delete'){
         await api('auth/delete',{confirmation,password:current||undefined});
         location.replace('/');
@@ -43,7 +47,7 @@
   {#if linked('credential')}
     <form onsubmit={e=>{e.preventDefault();perform('change')}}>
       <label>Current password<input type="password" required autocomplete="current-password" bind:value={current}/></label>
-      <label>New password · 12+ characters<input type="password" required minlength="12" maxlength="128" autocomplete="new-password" bind:value={password}/></label>
+      <label>New password <small>{passwordHint}</small><input type="password" required autocomplete="new-password" bind:value={password}/></label>
       <button class="btn" disabled={busy}>Change password</button>
     </form>
   {/if}

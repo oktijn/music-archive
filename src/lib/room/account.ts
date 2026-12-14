@@ -11,6 +11,6 @@ export interface RoomData extends Setup {
 }
 export interface Session {
   user:{id:string;username:string;imported:boolean;score:Score|null}|null;
-  methods:{provider:string}[];providers:string[];
+  localMail:boolean;methods:{provider:string}[];providers:string[];
 }
 export const reasons=['Harassment','Impersonation','Spam','Inappropriate content','Other'] as const;

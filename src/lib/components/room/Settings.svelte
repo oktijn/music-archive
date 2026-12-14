@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { decoration, decorations, floors, interiorImage, locations, views, walls, type Level } from '../../room/catalogue.ts';
+  import {usernameIssue} from '../../room/credentials.ts';
   import Profile from './Profile.svelte';
   import { miniatures } from '../../room/miniatures.ts';
   import type {Setup as Preferences,Account} from '../../room/account.ts';
@@ -161,14 +162,14 @@
   </div>
   <footer>
     <div class="about">
-      <span>Music Archive v0.7 · © 2026 Tijn. All rights reserved.</span>
+      <span>Music Archive v0.7.1 · © 2026 Tijn. All rights reserved.</span>
       <span>{updated ? 'Checked ' + updated.toLocaleTimeString('en-GB') : 'Not checked'}
         <button class="link" disabled={busy || refreshing} onclick={refresh}>{refreshing ? 'Checking…' : 'Refresh database'}</button>
       </span>
     </div>
     {#if error}<p role="alert">{error}</p>{/if}
     <button class="btn" disabled={busy} onclick={close}>Cancel</button>
-    <button class="hardware" disabled={busy || reading || !dirty} onclick={()=>save($state.snapshot(proposed))}>
+    <button class="hardware" disabled={busy || reading || !dirty || !!usernameIssue(account.username)} onclick={()=>save($state.snapshot(proposed))}>
       <span><i class="lamp" class:on={dirty}></i>{busy ? 'Saving…' : 'Save'}</span>
     </button>
   </footer>

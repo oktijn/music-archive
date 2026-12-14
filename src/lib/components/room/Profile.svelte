@@ -1,5 +1,7 @@
 <script lang="ts">
   import type {Account as Profile} from '../../room/account.ts';
+  import {normalizeName,usernameIssue} from '../../room/credentials.ts';
+  import Avatar from '../Avatar.svelte';
   import Security from './Security.svelte';
 
   let {profile = $bindable(), reading = $bindable(false)}:{profile:Profile;reading:boolean} = $props();
@@ -31,14 +33,13 @@
 </script>
 
 <section>
-  <div class="portrait">
-    {#if profile.picture}<img src={profile.picture} alt="Profile preview"/>
-    {:else}{(profile.displayName.trim()||profile.username).slice(0,1).toUpperCase() || '—'}{/if}
-  </div>
+  <div class="portrait"><Avatar picture={profile.picture} alt="Profile preview"/></div>
   <div>
     <h3>Profile</h3>
-    <label>Username<input minlength="3" maxlength="30" bind:value={profile.username} autocomplete="off"/></label>
-    <p>3–30 letters, numbers or underscores. Changing your username changes your room link.</p>
+    <label>Username<input value={profile.username} oninput={e=>profile.username=normalizeName(e.currentTarget.value)}
+      autocapitalize="none" spellcheck="false" autocomplete="off"/></label>
+    {#if usernameIssue(profile.username)}<p role="alert">{usernameIssue(profile.username)}</p>{/if}
+    <p>3–24 letters, numbers, underscores or dashes. Changing your username changes your room link.</p>
     <label>Display name<input maxlength="64" autocomplete="off" bind:value={profile.displayName}/></label>
     <label>Profile picture · JPEG, PNG or WebP · 2 MiB
       <input type="file" accept="image/jpeg,image/png,image/webp" disabled={reading}
@@ -65,9 +66,7 @@
   .check{display:flex;align-items:center;gap:8px}.check input{width:18px;height:18px}
   section {display:flex;align-items:center;gap:32px;flex-wrap:wrap;justify-content:center;padding:24px 0}
   section>div:last-child {width:min(100%,395px);min-width:0}
-  .portrait {width:156px;aspect-ratio:1;display:grid;place-items:center;background:var(--glass);
-    border:5px solid #736956;box-shadow:var(--bezel);font:italic 600 60px Georgia;color:var(--gold)}
-  img {width:100%;height:100%;object-fit:contain;min-height:0}
+  .portrait {width:156px;aspect-ratio:1}
   h3 {color:var(--gold)}
   label {margin:16px 0}
   p {color:var(--muted);font-size:14px}
