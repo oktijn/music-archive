@@ -24,7 +24,7 @@
   {#each app.room.modules as id,i (id)}
   <div class="unit" class:silver={finish(i)==='silver'} class:mounted={mounted(i)}>
     {#if id==='vector'}<div class="amplifier"><Scope/></div>
-    {:else if id==='listening'}<Listening {awake}/>
+    {:else if id==='listening'}{#key app.room.profile.statsUser}<Listening {awake}/>{/key}
     {:else if id==='game'}<Game records={stats.active}/>
     {:else if id==='notes'}<Completion {records} {refresh}/>
     {:else}
@@ -77,6 +77,8 @@
   .amount {display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:8px}
   small {font:11px var(--mono);color:#c3b39d}
   .unit{position:relative}
+  .silver :global(.instrument>p),.silver :global(.work form h3),.silver :global(.work form>p),.silver :global(.work form label){color:#292723}
+  .silver :global(.work form label input){color:var(--ivory)}
   .unit+.unit{border-top:10px solid #141210}
   .silver{--face-text:#292723}
   .silver .amplifier,.silver :global(.instrument){background:var(--silver)}

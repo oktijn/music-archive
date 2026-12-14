@@ -213,7 +213,7 @@
 <style>
   dialog { --pad: var(--s6); width: min(94vw, 710px); max-width: 100vw; max-height: 92dvh;
     padding: 0; color: var(--ink); background: var(--metal); border: 1px solid #686863; border-radius: 5px; }
-  dialog::backdrop {background:rgb(2 3 3 / 77%);backdrop-filter:blur(7px);animation:smoke .32s ease}
+  dialog::backdrop {background:rgb(2 3 3 / 59%);backdrop-filter:blur(4px);animation:smoke .32s ease}
   dialog:global(.leaving)::backdrop {animation:smoke .24s reverse both}
   @keyframes smoke {from {background:transparent;backdrop-filter:blur(0)}}
   .detail:not(.leaving) {animation:light .3s ease}

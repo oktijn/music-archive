@@ -13,21 +13,36 @@
   let modal: HTMLDialogElement;
   let surface: HTMLButtonElement;
   let reduced = false;
+  let frame:HTMLDivElement;
+  let flight:Animation|undefined;
+  let leaving=false;
+  function glide(reverse=false){
+    const from=cover.getBoundingClientRect();
+    const to=frame.getBoundingClientRect();
+    const shift='translate('+(from.left-to.left)+'px,'+(from.top-to.top)+'px) scale('+from.width/to.width+','+from.height/to.height+')';
+    return frame.animate([{transform:shift,opacity:.8},{transform:'none',opacity:1}],{
+      duration:340,direction:reverse?'reverse':'normal',fill:'both',easing:'cubic-bezier(.44,.02,.22,1)'
+    });
+  }
+  function dismiss(){
+    if(leaving)return;
+    if(reduced)return close();
+    leaving=true;
+    surface.style.transform='none';
+    modal.classList.add('leaving');
+    if(flight?.playState==='running')flight.reverse();
+    else{flight?.cancel();flight=glide(true)}
+    flight.finished.then(close,close);
+  }
 
   onMount(() => {
     modal.showModal();
     reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!reduced) {
-      const start = cover.getBoundingClientRect();
-      const end = surface.getBoundingClientRect();
-      surface.animate([{transform:'translate(' + (start.left-end.left) + 'px,' + (start.top-end.top) +
-        'px) scale(' + start.width / end.width + ')',transformOrigin:'top left'}, {transform:'none',transformOrigin:'top left'}],
-        {duration:280,easing:'ease-out'});
-    }
-    return () => modal.close();
+    if(!reduced)flight=glide();
+    return ()=>{flight?.cancel();modal.close()};
   });
   function move(e: PointerEvent) {
-    if (reduced || e.pointerType !== 'mouse') return;
+    if (reduced || leaving || e.pointerType !== 'mouse') return;
     const rect = modal.getBoundingClientRect();
     const x = (e.clientX-rect.left)/rect.width, y = (e.clientY-rect.top)/rect.height;
     surface.style.transform = 'perspective(1300px) rotateY(' + (x-.5)*12 + 'deg) rotateX(' + (.5-y)*12 + 'deg)';
@@ -36,20 +51,24 @@
   }
 </script>
 
-<dialog bind:this={modal} aria-label="Enlarged artwork" oncancel={e => { e.preventDefault(); close(); }}
-  onpointerdown={e => { if (e.target === modal) close(); }}>
-  <button bind:this={surface} aria-label="Return to release" onclick={close}
+<dialog bind:this={modal} aria-label="Enlarged artwork" oncancel={e => { e.preventDefault(); dismiss(); }}
+  onpointerdown={e => { if (e.target === modal) dismiss(); }}>
+  <div bind:this={frame}><button bind:this={surface} aria-label="Return to release" onclick={dismiss}
     onpointermove={move} onpointerleave={() => surface.style.transform = 'none'}>
     <img src={ready} alt={release.title} referrerpolicy="no-referrer" />
     {#if original && (!large || Math.min(innerWidth,innerHeight)*devicePixelRatio > 1200)}
       <img src={original} alt="" referrerpolicy="no-referrer" onerror={e => e.currentTarget.setAttribute('hidden','')} />
     {/if}
-  </button>
+  </button></div>
 </dialog>
 
 <style>
   dialog {overflow:visible;padding:0;border:none;background:none;width:min(87dvh,91vw,1440px);aspect-ratio:1}
-  dialog::backdrop {background:#080705ea;backdrop-filter:blur(10px)}
+  div{width:100%;height:100%;transform-origin:top left}
+  dialog::backdrop {background:#0807058f;animation:shade .34s both}
+  dialog:global(.leaving)::backdrop{animation:lighten .34s both}
+  @keyframes shade{from{opacity:0}}
+  @keyframes lighten{to{opacity:0}}
   button {display:block;position:relative;width:100%;height:100%;cursor:zoom-out;transition:transform .38s ease}
   button:hover {transition-duration:.13s}
   img {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 14px 28px #000b)}

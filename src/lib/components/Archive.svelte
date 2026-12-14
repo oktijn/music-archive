@@ -117,7 +117,12 @@
   onMount(() => {
     const match=/^#(reset|verify)=(.+)$/.exec(location.hash);
     if(match) replaceState(location.pathname,{});
-    init().then(()=>{if(match)prompt={mode:match[1] as 'reset'|'verify',token:decodeURIComponent(match[2])}});
+    const failed=new URL(location.href).searchParams.has('signin');
+    if(failed)replaceState(location.pathname,{});
+    init().then(()=>{
+      if(match && /^[\w.-]+$/.test(match[2]))prompt={mode:match[1] as 'reset'|'verify',token:match[2]};
+      if(failed)roomError='Sign-in failed. Check your provider. Link Spotify in Settings before signing in with it.';
+    });
     const updateIfDue = () => {
       if (stored && !busy && !document.hidden && Date.now() - (updated?.getTime() ?? 0) >= 30_000) refresh();
     };
@@ -160,7 +165,7 @@
       </div>
     {/if}
 
-    <main>
+    <main class:visitor={ready&&!stored&&!loading}>
       {#if roomError && !configuring}
         <div role="alert" class="notice">{roomError} <button class="link" onclick={init}>Reload room</button></div>
       {/if}
@@ -174,7 +179,7 @@
         {:else if ready && !stored}
           <form class="entrance" onsubmit={e=>{e.preventDefault();goto('/u/'+visit.toLowerCase())}}>
             <h1>Visit a room</h1>
-            <label>Room username<input required bind:value={visit} autocomplete="off" pattern={'[A-Za-z0-9_]{3,30}'} placeholder="@ username"/></label>
+            <label>Room username<input required bind:value={visit} autocomplete="off" pattern={'[A-Za-z0-9_]{3,30}'} placeholder="Username"/></label>
             <button class="hardware"><span>Open room</span></button>
             {#if !session.user}<button type="button" class="link" onclick={()=>prompt={mode:'login'}}>Sign in to your archive</button>{/if}
           </form>
@@ -201,6 +206,8 @@
 {/if}
 
 <style>
+  .visitor{background:linear-gradient(#0003,transparent 20%,transparent 80%,#150e053b),url('/patina.webp') center bottom/cover,#c6c1b6}
+  .visitor:after{content:'';position:absolute;inset:auto 0 0;height:12cqh;pointer-events:none;border-top:20px solid #534135;background:var(--floor);box-shadow:inset 0 6px 12px #100a0445;z-index:-1}
   .entrance {margin:14dvh auto;width:min(410px,90vw);display:grid;gap:20px;padding:32px;background:var(--metal);border-inline:13px solid #634633;box-shadow:var(--join),0 15px 25px #0006}
   .entrance h1{font:italic 600 26px Georgia;color:var(--gold)}
   .guest{grid-column:span 2;color:#33302c;display:flex;align-items:center;gap:10px;font:600 13px var(--mono)}
@@ -235,6 +242,9 @@
   }
   @media(max-width:660px) {
     .guest,.guest .btn{font-size:11px;gap:5px;padding-inline:5px}
+    .guest {padding:0}
+    header:has(.guest){grid-template-columns:auto auto}
+    .guest{grid-column:auto}
     .brand {gap:6px;font-size:19px}
     .brand img {width:25px;height:25px}
     header {padding:9px 5px;grid-template-columns:auto auto auto;justify-content:center;gap:6px;min-height:90px}

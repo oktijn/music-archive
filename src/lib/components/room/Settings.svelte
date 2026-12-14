@@ -61,6 +61,7 @@
       {/each}
     </nav>
   <div class="inside" inert={busy}>
+    {#key tab}
     {#if tab === 0}
       <Profile bind:profile={account} bind:reading />
     {:else if tab===3}
@@ -154,6 +155,7 @@
       {/each}
     </div>
     {/if}
+    {/key}
   </div>
   </div>
   <footer>

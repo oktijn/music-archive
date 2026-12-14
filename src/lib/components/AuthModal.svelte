@@ -50,6 +50,7 @@
       {@const ready=app.session.providers.includes(name.toLowerCase())}
       <button class="btn" disabled={busy||!ready} onclick={()=>submit(name.toLowerCase())}>Continue with {name}{ready?'':' · not configured'}</button>
     {/each}
+    {#if app.session.providers.includes('spotify')}<p>First link Spotify in Account & Privacy.</p>{/if}
     <button class="link" disabled={busy} onclick={()=>go('register')}>Don’t have an account? Create one.</button>
   {:else}
     <button class="link" disabled={busy} onclick={()=>go('login')}>Back to sign in</button>

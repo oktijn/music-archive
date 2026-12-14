@@ -68,6 +68,11 @@
     form?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus({preventScroll:true});
   }
 
+  $effect(()=>{
+    if(!round && pool.length)next();
+    if(round && !pool.some(row=>row.id===round?.id))next();
+  });
+
   onMount(() => {
     try {
       const actor=app.session.user;
@@ -77,7 +82,7 @@
       const ids = JSON.parse(localStorage.getItem(storage + ':seen') || '[]');
       if (Array.isArray(ids)) seen = ids.filter(x => typeof x === 'string').slice(0,12);
     } catch { storageError = true; }
-    next();
+    if(!round)next();
   });
 </script>
 

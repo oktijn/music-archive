@@ -32,7 +32,7 @@
 <div class="identity">
   <div class="portrait">{#if p.picture}<img src={p.picture} alt=""/>{:else}{p.username[0].toUpperCase()}{/if}</div>
   <div class="info">
-    <h2>{p.displayName || p.username}</h2><span>@{p.username}</span>
+    <h2>{p.displayName || '@'+p.username}</h2>{#if p.displayName}<span>@{p.username}</span>{/if}
     {#if room.self}<small>{p.private?'Private':'Unlisted'} · <a href={'/u/'+p.username}>Room link</a></small>{/if}
     <div class="counts">
       <button disabled={!room.self&&!p.followers} onclick={()=>panel='followers'}>{room.followers} followers</button>
@@ -78,5 +78,5 @@
   a,.counts button:enabled:hover{text-decoration:underline;color:inherit}
   .counts{display:flex;gap:14px;font-size:12px;margin-top:8px;flex-wrap:wrap}
   .counts button{color:inherit}
-  @media(max-width:600px){.portrait{width:54px}.identity{gap:8px}.info{min-width:120px}.counts{gap:6px}}
+  @media(max-width:600px){h2{font-size:19px}small{margin-left:0}.portrait{width:54px}.identity{gap:8px}.info{min-width:120px}.counts{gap:6px}}
 </style>

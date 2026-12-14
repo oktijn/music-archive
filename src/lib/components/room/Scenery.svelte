@@ -20,7 +20,7 @@
 {#each config.positions as position,i}
   {@const upper = decoration(position.upper?.id)}
   {@const lower = decoration(position.lower?.id)}
-  <div class="gap" class:first={i === 0} inert={i !== index && i !== index + 1} style:--position={'var(--gap-' + i + ')'}>
+  <div class="gap" inert={index<0 || (i !== index && i !== index + 1)} style:--position={'var(--gap-' + i + ')'}>
     {#if upper}
       <div class="mounted" style:--scale={upper.scale} style:--ratio={upper.ratio}>
         {#if upper.interaction === 'open'}
@@ -46,7 +46,7 @@
 <style>
   .gap {position:absolute;z-index:1;inset-block:0;left:var(--position);width:1px;pointer-events:none}
   .mounted,.standing {position:absolute;left:0;aspect-ratio:var(--ratio);height:calc(var(--scale) * var(--unit))}
-  .first>div {left:auto;right:0}
+  .gap>div {transform:translateX(-50%)}
   .mounted {bottom:calc(1.11 * var(--unit));filter:drop-shadow(3px 6px 6px #160f0a38)}
   button {width:100%;height:100%;display:block;pointer-events:auto}
   button:focus-visible {outline-offset:-4px}

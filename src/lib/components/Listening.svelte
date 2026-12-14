@@ -100,7 +100,7 @@
         {:else}<p>Recent listening history unavailable.</p>{/each}
       </section>
     </div>
-  {:else if !error}<p>{data === null ? 'Set STATSFM_USERNAME to connect a listening profile.' : 'Reading Stats.fm…'}</p>{/if}
+  {:else if !error}<p>{data === null ? 'Add your Stats.fm username in Account & Privacy.' : 'Reading Stats.fm…'}</p>{/if}
 </section>
 
 <style>

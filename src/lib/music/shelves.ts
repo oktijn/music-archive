@@ -6,6 +6,7 @@ import type { Release } from './release.ts';
 export interface Slot {
   record: Release;
   orientation: 'upright' | 'slant' | 'front' | 'stack';
+  lean?:number;
   left: number;
   bottom: number;
   width: number;
@@ -20,7 +21,6 @@ export interface Shelf {
 }
 
 export const batchSize = 120;
-const leanSpace = 12;
 const thickness = (record:Release, vinyl:boolean) => vinyl ? 18 + hashName(record.id) % 6 : 25;
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ#*';
 
@@ -121,17 +121,35 @@ function displayCovers(plans:Plan[], grouped:boolean, hasCover:(record:Release)=
 function position(plan:Plan):Shelf {
   const {format,height,stackEligible,slots,label} = plan;
   let left = 0;
-  for (const [i,slot] of slots.entries()) {
-    if (slot.orientation === 'upright' && slots[i-1]?.orientation === 'upright'
-        && hashName(slot.record.id) % 13 === 0 && plan.remaining >= leanSpace) {
-      plan.remaining -= leanSpace;
-      left += leanSpace;
-      slot.orientation = 'slant';
+  for (let i=0;i<slots.length;i++) {
+    const slot=slots[i];
+    if(slot.bottom)continue;
+    if(slot.orientation==='upright' && slots[i-1]?.orientation==='upright' && plan.remaining>=10){
+      const count=2+hashName(slot.record.id)%3;
+      const run=slots.slice(i,i+count);
+      if(run.length>1&&run.every(s=>s.orientation==='upright')){
+        // Rotate around the lower left. Parallel cases need thickness / cos(angle) along the board.
+        const width=run.reduce((sum,s)=>sum+s.width,0);
+        let lean=15;
+        for(;lean>1;lean--){
+          const angle=lean*Math.PI/180;
+          const offset=height*Math.sin(angle);
+          const extra=offset+width*(1/Math.cos(angle)-1);
+          if(extra>plan.remaining)continue;
+          plan.remaining-=extra;
+          left+=offset;
+          for(const s of run){
+            s.orientation='slant';s.lean=lean;s.left=left;
+            left+=s.width/Math.cos(angle);
+          }
+          i+=run.length-1;
+          break;
+        }
+        if(lean>1)continue;
+      }
     }
-    if (!slot.bottom) {
-      slot.left = left;
-      left += slot.width;
-    }
+    slot.left=left;
+    left+=slot.width;
   }
   return {format,height,stackEligible,slots,label};
 }

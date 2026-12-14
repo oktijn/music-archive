@@ -33,7 +33,7 @@
 <section>
   <div class="portrait">
     {#if profile.picture}<img src={profile.picture} alt="Profile preview"/>
-    {:else}{profile.displayName.trim().slice(0,1).toUpperCase() || '—'}{/if}
+    {:else}{(profile.displayName.trim()||profile.username).slice(0,1).toUpperCase() || '—'}{/if}
   </div>
   <div>
     <h3>Profile</h3>
@@ -61,6 +61,7 @@
 <label class="check"><input type="checkbox" bind:checked={profile.following}/>Visitors can see who I follow</label>
 <Security/>
 <style>
+  textarea{height:auto;min-height:110px;resize:vertical;line-height:1.55}
   .check{display:flex;align-items:center;gap:8px}.check input{width:18px;height:18px}
   section {display:flex;align-items:center;gap:32px;flex-wrap:wrap;justify-content:center;padding:24px 0}
   section>div:last-child {width:min(100%,395px);min-width:0}

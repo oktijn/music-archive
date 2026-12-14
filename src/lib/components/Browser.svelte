@@ -25,6 +25,7 @@
   const active = $derived(Boolean(genre || style || query));
 </script>
 
+{#snippet controls()}
 <section class="browser">
   <div class="section-head">
     <h1>{title}</h1>
@@ -61,22 +62,30 @@
     </div>
   </div>
 </section>
-<Shelves records={shelves} {reverse} groupBy={grouped ? sort : undefined} {open} {matches} />
+{/snippet}
+<Shelves {controls} records={shelves} {reverse} groupBy={grouped ? sort : undefined} {open} {matches} />
 
 <style>
   .square span {padding:0 5px}
-  .browser { width:var(--cabinet);padding: 14px clamp(14px,1.35vw,22px) 16px; background:var(--timber); border-radius:4px;
-    margin: 0 0 15px;box-shadow:var(--join),0 7px 9px #0008; }
+  .browser { width:100%;padding:16px clamp(6px,1vw,18px) 20px; background:var(--timber);
+    box-shadow:inset 0 3px 4px #0e090790,var(--join);margin-bottom:var(--edge) }
   h1 { font:italic bold 25px Georgia,serif; color:var(--gold); text-shadow:0 2px 2px #100900 }
   .group { justify-content:center }
   .controls, .group { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
   .controls { margin-top: 13px; gap: 8px; }
-  .controls > select { width: 15%; }
+  .controls > select {width:clamp(112px,19%,158px)}
   .group select { width: auto; }
   .group { gap: 4px; }
   .search { flex: 1; min-width: 126px; }
   .counter { color: var(--amber); font: 14px var(--mono); }
-  @media(min-width:781px) and (max-width:1220px), (max-width:760px) {
+  @media(min-width:781px) and (max-width:1500px){
+    .controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+    .search{grid-column:span 2}
+    .group{grid-column:span 3}
+    .controls>select{width:100%}
+    .latch{justify-self:start}
+  }
+  @media(min-width:781px) and (max-width:980px), (max-width:780px) {
     .controls { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
     .search { grid-column: 1/-1; }
     .latch {justify-self:start}

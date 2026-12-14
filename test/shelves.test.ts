@@ -56,7 +56,12 @@ it('reserves real horizontal and vertical space and never duplicates or hides re
             expect(slot.bottom).toBe(top);
             expect(slot.left + slot.width).toBe(right);
           } else {
-            expect(slot.left - (slot.orientation === 'slant' ? 12 : 0)).toBeGreaterThanOrEqual(right);
+            const angle=(slot.lean??0)*Math.PI/180;
+            const prev=row.slots[row.slots.indexOf(slot)-1];
+            if(slot.lean && prev?.lean===slot.lean){
+              expect((slot.left-prev.left)*Math.cos(angle)).toBeCloseTo(prev.width,5);
+            }else expect(slot.left-slot.height*Math.sin(angle)).toBeGreaterThanOrEqual(right-.0001);
+            expect(slot.height*Math.cos(angle)+slot.width*Math.sin(angle)).toBeLessThan(row.height+32);
           }
           right = slot.left + slot.width;
           top = slot.height + slot.bottom;
@@ -86,6 +91,8 @@ it('preserves stack cadence, slants and sparse front displays on ungrouped shelv
   const stacks = rows.filter(row=>row.slots.some(s=>s.orientation === 'stack')).length;
   expect(Math.abs(stacks - count*.4)).toBeLessThan(1);
   expect(rows.some(row=>row.slots.some(s=>s.orientation==='slant'))).toBe(true);
+  const sparse=shelfRows(catalogue(18),1450);
+  expect(sparse.some(row=>row.slots.some((s,i)=>s.lean===15&&row.slots[i+1]?.lean===15))).toBe(true);
   expect(shelfRows(catalogue(1),450)[0].slots[0].orientation).toBe('front');
   expect(shelfRows(catalogue(1),280)[0].slots[0].orientation).toBe('upright');
 });
