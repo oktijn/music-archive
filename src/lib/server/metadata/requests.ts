@@ -23,7 +23,7 @@ async function reserve(background: boolean) {
 async function request(url: string, contact: string, background: boolean, retries = 2): Promise<unknown> {
   await reserve(background);
   const response = await fetch(url, {
-    headers: { 'User-Agent': `MusicArchive/0.7 (${contact})`, Accept: url.endsWith('fmt=txt') ? 'text/plain' : 'application/json' },
+    headers: { 'User-Agent': `MusicArchive/0.7.1 (${contact})`, Accept: url.endsWith('fmt=txt') ? 'text/plain' : 'application/json' },
     signal: AbortSignal.timeout(12_000)
   });
   if (response.ok) return url.endsWith('fmt=txt') ? response.text() : response.json();

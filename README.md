@@ -1,4 +1,4 @@
-# Music Archive v0.7
+# Music Archive v0.7.1
 
 A private, locally hosted SvelteKit application for personal music rooms. PostgreSQL is the only live database. Google Sheets is a read-only import source. Keep the app on loopback while evaluating this release.
 
@@ -19,6 +19,10 @@ npm.cmd run dev
 
 Open [the local archive](http://127.0.0.1:5173). To use the built server instead, run `npm.cmd run build` then `npm.cmd start`. This launcher binds only to the configured IPv4 loopback port. Stop one server before using the same address for the other. Restart after changing private configuration.
 
+### Upgrading from v0.7
+
+Stop the app, back up PostgreSQL and keep the original database URL and auth secret. Run `npm.cmd run db:setup`, then build and start as above. Do not reimport the archive. Migration 071 updates the username check and adds expiring, one-use link receipts. It stops on an incompatible existing handle without renaming anyone. The existing unique index, ownership, collection, wishlist and room settings stay in place.
+
 ## Read-only migration
 
 Skip this section for a new installation. Freeze old writers and stop the v0.6 worker before cutover. Keep the old checkout, local files and an independent backup of the sheet and uploads. Set GOOGLE_APPLICATION_CREDENTIALS to an external service-account JSON path, GOOGLE_SHEETS_ID to the source ID, IMPORT_USERNAME to the owner handle and optionally IMPORT_EMAIL to an address you control. The local mailbox uses a synthetic `<username>@archive.test` address by default. STATSFM_USERNAME seeds only the imported account. ARTWORK_DIR optionally points at the previous private artwork directory.
@@ -34,11 +38,24 @@ After cutover remove Sheets access from the web and worker environments. Keep th
 
 ## Accounts and email
 
-On a fresh installation use **Create account**. For the imported private account, use **Sign in → Resend verification**, verify the email and then use **Forgot password** to set the initial password. Use the same address for both steps. No shared password is set.
+For a new account choose **Create account** and verify your email. The verification link can be resent after registration or after a correct password on an unverified account.
 
-In local mode each letter is a new JSON file in `.local/mail`. Open the file locally, visit its `url` in the same browser, then confirm the action. Verification expires in one hour and reset in 30 minutes. Request a fresh link if needed. Closing the verification dialog does not establish a session. Keep this folder confidential and clear expired letters. Only switch to MAIL_MODE=resend after verifying your own sender domain and configuring RESEND_API_KEY and MAIL_FROM. Test deliverability, domain authentication, bounces and rate limits privately first.
+For an imported account or lost password, start when you have access to the mailbox.
+
+1. Choose **Sign in → Forgot password?** and enter your account email. Local imports default to `<username>@archive.test`.
+2. With `MAIL_MODE=local`, open the newest JSON addressed to you in `.local/mail`. Visit the full `url` privately, including the fragment. No real email is sent. Check the subject and `expiresAt` (UTC).
+3. If prompted, click **Verify email** within an hour. Imported users receive a new password setup message only after confirming verification. Verified accounts go straight to the password message.
+4. Open the **newest** password message, set a password within 30 minutes and choose **Back to sign in**. Use either email or username. If a link expires, restart at step 1. No existing session is needed. A successful reset signs out existing sessions.
+
+Better Auth validates each link. The app keeps a digest, action, account ID and timestamps to distinguish used and expired links. Old receipts are pruned on delivery after seven days past expiry. Pre-upgrade reset links lack receipts and may be reported as invalid. Use a fresh request. Keep this folder confidential and clear expired letters.
+
+Usernames use 3–24 ASCII letters, numbers, underscores or dashes. Letters normalize to lowercase. All room handles live under `/u/` so site route names need no special reservation. Passwords require at least four characters and any one of an uppercase letter, number or special character. Longer passphrases and pasting are supported within the 12,000-byte authentication request limit. **Four characters are weak even with hashing and throttling.** Use a long unique password and review the minimum before public access.
+
+Only switch to MAIL_MODE=resend after verifying your own sender domain and configuring RESEND_API_KEY and MAIL_FROM. Test deliverability, domain authentication, bounces and rate limits privately first.
 
 [Better Auth](https://better-auth.com/docs/concepts/database) manages passwords, OAuth, recovery and database sessions. Sessions use HttpOnly SameSite=Lax cookies, secure on HTTPS, and expire after seven days. Sign out and back in within ten minutes of sensitive changes. Security actions apply immediately. Settings requires an explicit Save for room, privacy and profile changes. Account deletion requires typing DELETE and the current password for password-backed accounts. It removes live records, linked identities, relationships and reports involving the account. Backups and private caches have separate retention.
+
+The startup indicator covers session, profile, library, room assets and camera layout. It does not wait for remote album art. On a connection failure, restore the service and choose **Retry**.
 
 ### Optional sign-in providers
 
@@ -48,6 +65,8 @@ Configure client IDs and secrets server-side and restart. Register the exact ori
 | --- | --- | --- | --- |
 | [Google](https://developers.google.com/identity/openid-connect/openid-connect) | GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET | `/api/auth/callback/google` | OpenID, email and profile. New users receive an editable generated handle. Link a matching address explicitly in Settings. |
 | [Spotify](https://developer.spotify.com/personal/documentation/web-api/reference/get-current-users-profile) | SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET | `/api/auth/callback/spotify` | First connect in a verified account. Later sign-ins resolve the immutable account_id against that connection. No listening scope, provider email or automatic registration. |
+
+The local sign-in assets in `static/identity` come from [Google’s sign-in kit](https://developers.google.com/identity/branding-guidelines) and [Spotify’s design resources](https://developer.spotify.com/personal/documentation/design). Their trademarks and usage conditions remain with their respective owners.
 
 Spotify’s [Personal access restrictions](https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security) include a five-user allowlist and developer Premium requirements. Review the [December tier changes](https://developer.spotify.com/personal/documentation/web-api/references/changes/december-2026) before considering any public integration. Test actual consent, denied consent, linking and unlinking with your own clients. Do not rely on an untested external method as your only recovery option.
 
@@ -133,7 +152,7 @@ PostgreSQL stores user accounts, profiles, scores, immutable shared album and ed
 
 The private `.cache` holds rebuildable derivatives, tracklists, vocabulary, cover matches and listening reads. Missing covers return an empty response and fallback icon. Negative image entries last 15 minutes. A recently expired negative identity lookup can refresh in the background. Temporary provider failures cool down separately. A replacement changes the image key and the cached spine color.
 
-Run `npm.cmd run check`, `npm.cmd test` and `npm.cmd run build`. For the two-account checks, use an isolated server and test shell with the same environment variables. Set DATABASE_URL to end with `/archive_test`, BETTER_AUTH_URL to `http://127.0.0.1:5187` and MAIL_MODE to `local`. Run `npm.cmd run db:setup`, then `npm.cmd start` after building. In the test shell run `npm.cmd run test:platform`. It uses generated accounts and intentionally exercises throttling. Wait five minutes between runs.
+Run `npm.cmd run check`, `npm.cmd test` and `npm.cmd run build`. For the two-account checks, use an isolated server and test shell with the same environment variables. Set DATABASE_URL to end with `/archive_test`, BETTER_AUTH_URL to `http://127.0.0.1:5187` and MAIL_MODE to `local`. Run `npm.cmd run db:setup`, then `npm.cmd start` after building. In the test shell run `npm.cmd run test:recovery` and `npm.cmd run test:platform` once each. The recovery probe creates its own account, marks just its profile as imported and private, and copies entry references from a test import if present. It advances only that account’s link receipts to test expiry. It never sets verification or password columns. The platform probe covers room permissions, uploads, social features, trash and throttling. Both expect the isolated server above. Wait five minutes before repeating the tests or after other login tests.
 
 Keep the installation private. See [deployment and restore notes](PUBLIC-READINESS.md) before considering another host.
 

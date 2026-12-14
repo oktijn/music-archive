@@ -1,6 +1,8 @@
 # Private deployment and recovery
 
-v0.7 is for local evaluation. No public domain, tunnel, port forwarding or firewall exception is required. The Windows launcher and the development Compose database bind to IPv4 loopback. Keep the unencrypted development mailbox on a trusted machine.
+v0.7.1 is for local evaluation. No public domain, tunnel, port forwarding or firewall exception is required. The Windows launcher and the development Compose database bind to IPv4 loopback. Keep the unencrypted development mailbox on a trusted machine.
+
+**Deployment blocker** — the product currently allows four-character passwords with one qualifying category. Short credentials are easy to guess. Review the minimum, compromised-password screening, throttling, recovery and session policy before enabling any public access. Keep the local development mailbox outside all web roots.
 
 ## Backup and rollback
 
