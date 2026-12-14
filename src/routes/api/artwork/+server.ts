@@ -9,7 +9,7 @@ import { boundedBytes, uploadLimit } from '#lib/server/artwork/storage.ts';
 export const GET: RequestHandler = async ({ url,request }) => {
   const {row:profile}=await roomAccess(request,url,url.searchParams.get('id')??'');
   try {
-    const row = (await readEntries(pool,profile.id)).find(row => row.id === url.searchParams.get('id'));
+    const row = (await readEntries(pool,profile.id,url.searchParams.get('id')??'')).find(row => row.id === url.searchParams.get('id'));
     if (!row) return new Response(null, { status: 404 });
     const version = (await versions(profile.id,[row]))[row.id];
     const hint = url.searchParams.get('hint');
@@ -24,7 +24,7 @@ export const GET: RequestHandler = async ({ url,request }) => {
       'X-Content-Type-Options': 'nosniff'
     } });
   } catch {
-    return new Response(null, { status: 503 });
+    return new Response(null,{status:503,headers:{'Retry-After':'60'}});
   }
 };
 
@@ -36,7 +36,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
   }
   const actor=await requireUser(request);
   try {
-    const row = (await readEntries(pool,actor)).find(r => !r.deletedAt && r.id === url.searchParams.get('id'));
+    const row = (await readEntries(pool,actor,url.searchParams.get('id')??'')).find(r => !r.deletedAt && r.id === url.searchParams.get('id'));
     if (!row || (await versions(actor,[row]))[row.id] !== url.searchParams.get('v')) {
       return Response.json({ message: 'The release changed. Refresh the database before replacing its cover.' }, { status: 409 });
     }

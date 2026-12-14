@@ -1,6 +1,8 @@
 import { imageUrl } from '../../music/metadata.ts';
 import { boundedBytes } from './storage.ts';
 
+export class MissingImage extends Error {}
+
 export function trustedSource(url: URL, redirect = false) {
   if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
   return url.hostname === 'coverartarchive.org' || url.hostname.endsWith('.mzstatic.com')
@@ -25,7 +27,8 @@ export async function download(source: string, size: 250 | 500 | 1200): Promise<
       if (response.status === 404 && size !== 500 && source.startsWith('https://coverartarchive.org/')) {
         return download(source, 500);
       }
-      throw new Error('Missing artwork');
+      if(response.status===404||response.status===410)throw new MissingImage();
+      throw new Error('Artwork provider unavailable');
     }
     return boundedBytes(response.body, 16 * 1024 * 1024);
   }

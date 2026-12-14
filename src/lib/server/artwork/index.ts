@@ -6,10 +6,10 @@ import { coverMatch } from '../metadata/index.ts';
 import { coverUrl } from '../../music/metadata.ts';
 import type { Release } from '../../music/release.ts';
 import { encode } from './storage.ts';
-import { download, trustedSource } from './fetch.ts';
+import { download, trustedSource, MissingImage } from './fetch.ts';
 
 export async function versions(owner:string,records:Release[]) {
-  const {rows}=await pool.query('select id,cover_version from entries where owner=$1 and cover_version is not null',[owner]);
+  const {rows}=await pool.query('select id,cover_version from entries where owner=$1 and id=any($2::text[]) and cover_version is not null',[owner,records.map(r=>r.id)]);
   const local=new Map(rows.map(row=>[row.id,row.cover_version]));
   return Object.fromEntries(records.map(row=>[row.id,local.get(row.id)??imageVersion(row)]));
 }
@@ -31,6 +31,7 @@ export const artwork={
 };
 const misses=new Map<string,number>();
 export const missing=(id:string,v:string)=>(misses.get(imageFile(id,v,false))??0)>Date.now();
+const outages=new Map<string,number>();
 const pending = new Map<string, Promise<Buffer | null>>();
 
 function imageFile(id: string, version: string, large: boolean) {
@@ -46,10 +47,12 @@ async function resolve(row: Release, version: string, large: boolean) {
   const candidates = new Set<string>();
   if (row.artwork && trustedSource(new URL(row.artwork))) candidates.add(row.artwork);
   if (row.releaseId) candidates.add('https://coverartarchive.org/release/' + row.releaseId + '/front');
+  let outage=false;
   async function attempt(source: string) {
     try {
       return await encode(await download(source, size), size);
-    } catch {
+    } catch(error) {
+      if(!(error instanceof MissingImage))outage=true;
       return null;
     }
   }
@@ -57,8 +60,12 @@ async function resolve(row: Release, version: string, large: boolean) {
     const result = await attempt(source);
     if (result) return result;
   }
-  const group = await coverMatch(row);
-  if (group && !candidates.has(coverUrl(group))) return attempt(coverUrl(group));
+  const group = await coverMatch(row,!candidates.size);
+  if(group&&!candidates.has(coverUrl(group))){
+    const result=await attempt(coverUrl(group));
+    if(result)return result;
+  }
+  if(outage)throw Error('Temporary artwork failure');
   return null;
 }
 
@@ -68,6 +75,7 @@ export async function cover(row: Release, version: string, large: boolean) {
   if((misses.get(file)??0)>Date.now()) return null;
   const hit = await readFile(file).catch(() => null);
   if (hit) return hit;
+  if((outages.get(file)??0)>Date.now())throw Error('Retry later');
   const running = pending.get(file);
   if (running) return running;
   const task = resolve(row, version, large).then(async bytes => {
@@ -77,6 +85,10 @@ export async function cover(row: Release, version: string, large: boolean) {
       misses.set(file,Date.now()+15*60_000);
     }
     return bytes;
+  }).catch(error=>{
+    if(outages.size>=2000)outages.delete(outages.keys().next().value!);
+    outages.set(file,Date.now()+60_000);
+    throw error;
   }).finally(() => pending.delete(file));
   pending.set(file, task);
   return task;

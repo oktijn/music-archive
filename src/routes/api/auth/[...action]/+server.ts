@@ -93,7 +93,7 @@ export const POST:RequestHandler=async({request,params,getClientAddress})=>{
       if(!providers.includes(data.provider)) error(400,'Provider is not configured.');
       if(data.action==='connect') await requireUser(request,true);
       const result=await post(data.action==='connect'?'link-social':'sign-in/social',{
-        provider:data.provider,callbackURL:origin+data.returnTo,disableRedirect:true
+        provider:data.provider,callbackURL:origin+data.returnTo,errorCallbackURL:origin+data.returnTo+'?signin=failed',disableRedirect:true
       });
       const value=await result.json();
       return response(result,{url:value.url});

@@ -4,13 +4,13 @@ import { recordSchema } from './validation.ts';
 import type { Release } from '../music/release.ts';
 import type { Change,MusicRepository } from './library.ts';
 
-export async function readEntries(db:Db,owner:string) {
+export async function readEntries(db:Db,owner:string,id?:string) {
   const result=await db.query(`select e.id,e.status,e.format,to_char(e.acquired,'YYYY-MM-DD') acquired,
     e.euros::float8 value,e.deleted_at "deletedAt",d.labels,d.edition_year "editionYear",d.artwork,
     d.discogs_id "discogsId",d.release_id "releaseId",a.artist,a.title,a.kind type,
     a.release_year "year",a.genres,a.styles,a.group_id "groupId"
     from entries e join editions d on e.edition=d.id join albums a on a.id=d.album_id
-    where e.owner=$1 order by e.position`,[owner]);
+    where e.owner=$1 and ($2::text is null or e.id=$2) order by e.position`,[owner,id??null]);
   return result.rows.map(row=>recordSchema.parse({...row,deletedAt:row.deletedAt?.toISOString()??null}));
 }
 

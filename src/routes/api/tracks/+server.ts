@@ -7,7 +7,7 @@ import { tracklist } from '#lib/server/metadata/index.ts';
 export const GET: RequestHandler = async ({url,request})=>{
   const {row}=await roomAccess(request,url,url.searchParams.get('id')??'');
   try {
-    const release = (await readEntries(pool,row.id)).find(row => row.id === url.searchParams.get('id'));
+    const release = (await readEntries(pool,row.id,url.searchParams.get('id')??'')).find(row => row.id === url.searchParams.get('id'));
     if (!release) return new Response(null, { status: 404 });
     return Response.json(await tracklist(release), { headers: { 'Cache-Control': 'private, no-store' } });
   } catch {

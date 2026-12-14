@@ -13,6 +13,8 @@ try {
       await db.query(await readFile('scripts/007.sql','utf8'));
       await db.query('insert into schema_version values(7)');
     }
+    await db.query('create unique index if not exists auth_subject on account("providerId","accountId")');
+    await db.query('create unique index if not exists auth_method on account("userId","providerId")');
   });
   console.log('Database schema v7 ready');
 } catch(error) {

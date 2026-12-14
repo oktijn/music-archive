@@ -1,5 +1,6 @@
 import { betterAuth } from 'better-auth';
 import { pool } from './db.ts';
+import {spotifyIdentity} from './spotify.ts';
 import { send } from './mail.ts';
 
 const env=process.env;
@@ -27,7 +28,7 @@ export function createAuth() {
     account:{encryptOAuthTokens:true,accountLinking:{enabled:true,disableImplicitLinking:true,allowDifferentEmails:false,allowUnlinkingAll:false}},
     socialProviders:{
       ...(google?{google:{clientId:env.GOOGLE_CLIENT_ID!,clientSecret:google,scope:['openid','email','profile'],disableDefaultScope:true,mapProfileToUser:oauthProfile}}:{}),
-      ...(spotify?{spotify:{clientId:env.SPOTIFY_CLIENT_ID!,clientSecret:spotify,scope:['user-read-email'],disableDefaultScope:true,mapProfileToUser:oauthProfile}}:{})
+      ...(spotify?{spotify:{clientId:env.SPOTIFY_CLIENT_ID!,clientSecret:spotify,scope:[],disableDefaultScope:true,disableSignUp:true,getUserInfo:spotifyIdentity}}:{})
     }
   });
 }
